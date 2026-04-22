@@ -1,9 +1,22 @@
 import {
+  automationRunStatusSchema,
   draftStatusSchema,
   generatedNoteSchema,
   templateSchema,
   upsertDraftSchema
 } from "../../src/shared/schemas";
+import type { UpsertDraftInput } from "../../src/shared/schemas";
+
+const draftInputWithoutImagePaths = {
+  topic: "春天通勤包推荐",
+  template: "auto",
+  selectedTitle: "通勤包这样选",
+  titleOptions: ["通勤包这样选", "标题2", "标题3", "标题4", "标题5"],
+  body: "正文",
+  hashtags: ["#通勤", "包包推荐"],
+  coverIdeas: ["封面建议"],
+  factChecks: ["确认容量描述"]
+} satisfies UpsertDraftInput;
 
 describe("shared schemas", () => {
   it("accepts a complete AI generated note", () => {
@@ -47,6 +60,22 @@ describe("shared schemas", () => {
     });
 
     expect(parsed.hashtags).toEqual(["通勤", "包包推荐"]);
+  });
+
+  it("defaults omitted image paths to an empty array", () => {
+    const parsed = upsertDraftSchema.parse(draftInputWithoutImagePaths);
+
+    expect(parsed.imagePaths).toEqual([]);
+  });
+
+  it("exposes stable automation run status values", () => {
+    expect(automationRunStatusSchema.options).toEqual([
+      "started",
+      "waiting_login",
+      "filled",
+      "failed",
+      "cancelled"
+    ]);
   });
 
   it("exposes stable enum values", () => {

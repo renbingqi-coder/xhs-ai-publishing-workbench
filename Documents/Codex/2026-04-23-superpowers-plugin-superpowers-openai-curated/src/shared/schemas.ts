@@ -45,7 +45,8 @@ export const upsertDraftSchema = z.object({
   factChecks: z.array(nonEmptyString).min(1).max(12),
   imagePaths: z.array(z.string().trim().min(1)).default([])
 });
-export type UpsertDraftInput = z.infer<typeof upsertDraftSchema>;
+export type UpsertDraftInput = z.input<typeof upsertDraftSchema>;
+export type ParsedUpsertDraftInput = z.output<typeof upsertDraftSchema>;
 
 export const draftSchema = upsertDraftSchema.extend({
   id: nonEmptyString,
