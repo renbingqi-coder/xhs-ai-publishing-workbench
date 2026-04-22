@@ -1,7 +1,9 @@
 import {
+  automationRunSchema,
   draftSchema,
   generatedNoteSchema,
   type Draft,
+  type AutomationRun,
   type GeneratedNote,
   type NoteTemplate,
   type UpsertDraftInput
@@ -50,4 +52,11 @@ export async function saveDraft(input: UpsertDraftInput): Promise<Draft> {
     body: JSON.stringify(input)
   });
   return parseJson(response, draftSchema);
+}
+
+export async function preparePublish(draftId: string): Promise<AutomationRun> {
+  const response = await fetch(`/api/drafts/${draftId}/prepare-publish`, {
+    method: "POST"
+  });
+  return parseJson(response, automationRunSchema);
 }

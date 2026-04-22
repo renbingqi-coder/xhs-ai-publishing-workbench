@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { GeneratedNote, NoteTemplate } from "../shared/schemas";
-import { generateDraft, saveDraft } from "./api";
+import type { Draft, GeneratedNote, NoteTemplate } from "../shared/schemas";
+import { generateDraft, preparePublish, saveDraft } from "./api";
 
 const templates: Array<{ value: NoteTemplate; label: string }> = [
   { value: "auto", label: "自动" },
@@ -20,11 +20,13 @@ export default function App() {
   const [imagePaths, setImagePaths] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
 
-  function clearSavedMessage() {
+  function markDraftDirty() {
     if (message === "草稿已保存") {
       setMessage("");
     }
+    setSavedDraft(null);
   }
 
   function resetGeneratedState() {
@@ -33,6 +35,7 @@ export default function App() {
     setBody("");
     setHashtags("");
     setImagePaths("");
+    setSavedDraft(null);
   }
 
   async function handleGenerate() {
@@ -60,7 +63,7 @@ export default function App() {
     }
 
     try {
-      await saveDraft({
+      const saved = await saveDraft({
         topic,
         template: generated.template,
         selectedTitle,
@@ -74,9 +77,24 @@ export default function App() {
           .map((value) => value.trim())
           .filter(Boolean)
       });
+      setSavedDraft(saved);
       setMessage("草稿已保存");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "保存失败");
+    }
+  }
+
+  async function handlePreparePublish() {
+    if (!savedDraft) {
+      setMessage("请先保存草稿");
+      return;
+    }
+
+    try {
+      const run = await preparePublish(savedDraft.id);
+      setMessage(`已启动填充流程：${run.message}`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "启动填充失败");
     }
   }
 
@@ -98,7 +116,7 @@ export default function App() {
               value={topic}
               onChange={(event) => {
                 setTopic(event.target.value);
-                clearSavedMessage();
+                markDraftDirty();
               }}
               placeholder="例如：春天通勤包推荐"
               rows={4}
@@ -110,7 +128,7 @@ export default function App() {
               value={template}
               onChange={(event) => {
                 setTemplate(event.target.value as NoteTemplate);
-                clearSavedMessage();
+                markDraftDirty();
               }}
             >
               {templates.map((item) => (
@@ -137,7 +155,7 @@ export default function App() {
                       className={title === selectedTitle ? "selected" : ""}
                       onClick={() => {
                         setSelectedTitle(title);
-                        clearSavedMessage();
+                        markDraftDirty();
                       }}
                     >
                       {title}
@@ -151,7 +169,7 @@ export default function App() {
                   value={selectedTitle}
                   onChange={(event) => {
                     setSelectedTitle(event.target.value);
-                    clearSavedMessage();
+                    markDraftDirty();
                   }}
                 />
 
@@ -161,7 +179,7 @@ export default function App() {
                   value={body}
                   onChange={(event) => {
                     setBody(event.target.value);
-                    clearSavedMessage();
+                    markDraftDirty();
                   }}
                   rows={12}
                 />
@@ -172,7 +190,7 @@ export default function App() {
                   value={hashtags}
                   onChange={(event) => {
                     setHashtags(event.target.value);
-                    clearSavedMessage();
+                    markDraftDirty();
                   }}
                 />
 
@@ -182,7 +200,7 @@ export default function App() {
                   value={imagePaths}
                   onChange={(event) => {
                     setImagePaths(event.target.value);
-                    clearSavedMessage();
+                    markDraftDirty();
                   }}
                   rows={4}
                 />
@@ -204,6 +222,13 @@ export default function App() {
 
                 <button type="button" onClick={handleSave}>
                   保存草稿
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePreparePublish}
+                  disabled={!savedDraft}
+                >
+                  打开创作中心并填充
                 </button>
               </>
             ) : (

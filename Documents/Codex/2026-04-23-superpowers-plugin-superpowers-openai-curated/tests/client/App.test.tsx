@@ -69,6 +69,18 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
+        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              id: "run_1",
+              draftId: "draft_1",
+              status: "started",
+              message: "Opening creator center",
+              createdAt: new Date().toISOString()
+            }),
+            { status: 202, headers: { "Content-Type": "application/json" } }
+          );
+        }
         return createJsonResponse([]);
       })
     );
@@ -82,6 +94,7 @@ describe("App", () => {
 
     expect(await screen.findByText("标题1")).toBeInTheDocument();
     expect(screen.getByDisplayValue("正文内容")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "标题2" }));
     fireEvent.change(screen.getByLabelText("正文"), {
@@ -99,6 +112,16 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("草稿已保存")).toBeInTheDocument();
     });
+    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "打开创作中心并填充" }));
+    await waitFor(() => {
+      expect(screen.getByText("已启动填充流程：Opening creator center")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("正文"), {
+      target: { value: "正文内容-再改版" }
+    });
+    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeDisabled();
 
     const draftRequest = calls.find(([requestUrl]) => requestUrl === "/api/drafts");
     expect(draftRequest).toBeDefined();
