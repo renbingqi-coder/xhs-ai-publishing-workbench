@@ -8,25 +8,56 @@ import { creatorSelectors } from "./selectors";
 
 type DraftRepository = ReturnType<typeof createDraftRepository>;
 
+let publisherContextPromise: Promise<BrowserContext> | null = null;
+let publisherContext: BrowserContext | null = null;
+
 async function firstVisible(page: Page, selectors: string[]) {
   for (const selector of selectors) {
-    const locator = page.locator(selector).first();
-    if ((await locator.count()) > 0) {
-      return locator;
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let i = 0; i < count; i++) {
+      const candidate = locator.nth(i);
+      if (await candidate.isVisible()) {
+        return candidate;
+      }
     }
   }
 
   throw new Error(`Creator control not found: ${selectors.join(", ")}`);
 }
 
+async function firstExisting(page: Page, selectors: string[]) {
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    if (count > 0) {
+      return locator.nth(0);
+    }
+  }
+
+  throw new Error(`Creator control not found: ${selectors.join(", ")}`);
+}
+
+async function hasVisible(page: Page, selectors: string[]) {
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let i = 0; i < count; i++) {
+      const candidate = locator.nth(i);
+      if (await candidate.isVisible()) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 async function waitForAnySelector(page: Page, selectors: string[], timeout = 300_000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeout) {
-    for (const selector of selectors) {
-      const locator = page.locator(selector).first();
-      if ((await locator.count()) > 0 && (await locator.isVisible())) {
-        return;
-      }
+    if (await hasVisible(page, selectors)) {
+      return;
     }
     await page.waitForTimeout(1_000);
   }
@@ -53,17 +84,39 @@ export async function fillCreatorPage(page: Page, draft: Draft) {
     if (missing.length > 0) {
       throw new Error(`Image file not found: ${missing.join(", ")}`);
     }
-    const fileInput = await firstVisible(page, creatorSelectors.fileInput);
+    const fileInput = await firstExisting(page, creatorSelectors.fileInput);
     await fileInput.setInputFiles(draft.imagePaths);
   }
 }
 
 export async function launchPublisherContext(config: AppConfig): Promise<BrowserContext> {
-  fs.mkdirSync(path.resolve(config.browserProfileDir), { recursive: true });
-  return chromium.launchPersistentContext(config.browserProfileDir, {
-    headless: false,
-    viewport: { width: 1440, height: 960 }
-  });
+  if (publisherContext && !publisherContext.isClosed()) {
+    return publisherContext;
+  }
+  publisherContext = null;
+
+  if (!publisherContextPromise) {
+    publisherContextPromise = (async () => {
+      fs.mkdirSync(path.resolve(config.browserProfileDir), { recursive: true });
+      const context = await chromium.launchPersistentContext(config.browserProfileDir, {
+        headless: false,
+        viewport: { width: 1440, height: 960 }
+      });
+      publisherContext = context;
+      context.on("close", () => {
+        publisherContext = null;
+        publisherContextPromise = null;
+      });
+      return context;
+    })().catch((error) => {
+      publisherContext = null;
+      throw error;
+    }).finally(() => {
+      publisherContextPromise = null;
+    });
+  }
+
+  return publisherContextPromise;
 }
 
 export async function preparePublish(
