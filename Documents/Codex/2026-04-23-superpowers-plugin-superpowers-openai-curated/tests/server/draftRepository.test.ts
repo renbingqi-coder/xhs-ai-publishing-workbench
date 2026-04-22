@@ -8,6 +8,12 @@ function createMemoryRepository() {
   return createDraftRepository(db);
 }
 
+function createMemoryStore() {
+  const db = new Database(":memory:");
+  migrate(db);
+  return { db, repository: createDraftRepository(db) };
+}
+
 const draftInput = {
   topic: "春天通勤包推荐",
   template: "auto" as const,
@@ -36,6 +42,11 @@ describe("draftRepository", () => {
     expect(found?.hashtags).toEqual(["通勤", "包包推荐"]);
   });
 
+  it("returns null when draft is missing", () => {
+    const repo = createMemoryRepository();
+    expect(repo.getDraft("missing")).toBeNull();
+  });
+
   it("updates a draft and marks status", () => {
     const repo = createMemoryRepository();
     const created = repo.createDraft(draftInput);
@@ -52,6 +63,21 @@ describe("draftRepository", () => {
     expect(marked?.imagePaths).toEqual(["/tmp/image.png"]);
   });
 
+  it("returns null when updating missing draft", () => {
+    const repo = createMemoryRepository();
+    expect(
+      repo.updateDraft("missing", {
+        ...draftInput,
+        selectedTitle: "新的标题"
+      })
+    ).toBeNull();
+  });
+
+  it("returns null when updating status of missing draft", () => {
+    const repo = createMemoryRepository();
+    expect(repo.setDraftStatus("missing", "ready")).toBeNull();
+  });
+
   it("creates automation run records", () => {
     const repo = createMemoryRepository();
     const draft = repo.createDraft(draftInput);
@@ -65,5 +91,57 @@ describe("draftRepository", () => {
       status: "started",
       message: "Opening creator center"
     });
+  });
+
+  it("returns null when automation run is missing", () => {
+    const repo = createMemoryRepository();
+    expect(repo.getAutomationRun("missing")).toBeNull();
+  });
+
+  it("rejects invalid draft input", () => {
+    const repo = createMemoryRepository();
+    expect(() =>
+      repo.createDraft({
+        ...draftInput,
+        titleOptions: ["标题1"]
+      })
+    ).toThrow();
+  });
+
+  it("rejects creating automation run for missing draft when FK is enabled", () => {
+    const repo = createMemoryRepository();
+    expect(() => repo.createAutomationRun("missing", "started", "Opening creator center")).toThrow(
+      /FOREIGN KEY|constraint/i
+    );
+  });
+
+  it("throws when stored JSON arrays are corrupted", () => {
+    const { db, repository } = createMemoryStore();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO drafts (
+        id, topic, template, selected_title, title_options_json, body, hashtags_json,
+        cover_ideas_json, fact_checks_json, image_paths_json, status, created_at, updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      )`
+    ).run(
+      "bad-draft",
+      "bad topic",
+      "auto",
+      "bad title",
+      "\"single string\"",
+      "正文",
+      JSON.stringify(["通勤", "包包推荐"]),
+      JSON.stringify(["封面建议"]),
+      JSON.stringify(["确认容量描述"]),
+      JSON.stringify([]),
+      "draft",
+      now,
+      now
+    );
+
+    expect(() => repository.getDraft("bad-draft")).toThrowError("Stored JSON field must be an array");
+    expect(() => repository.listDrafts()).toThrowError("Stored JSON field must be an array");
   });
 });

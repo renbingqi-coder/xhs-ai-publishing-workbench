@@ -41,7 +41,10 @@ function nowIso() {
 
 function parseJsonArray(value: string) {
   const parsed = JSON.parse(value) as unknown;
-  return Array.isArray(parsed) ? (parsed as string[]) : [];
+  if (!Array.isArray(parsed)) {
+    throw new Error("Stored JSON field must be an array");
+  }
+  return parsed;
 }
 
 function rowToDraft(row: DraftRow): Draft {

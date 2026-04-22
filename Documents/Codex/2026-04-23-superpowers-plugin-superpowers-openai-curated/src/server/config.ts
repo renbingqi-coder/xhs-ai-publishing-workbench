@@ -12,8 +12,13 @@ export type AppConfig = {
 };
 
 export function getConfig(env = process.env): AppConfig {
+  const parsedPort = Number(env.PORT ?? 4317);
+  if (!Number.isFinite(parsedPort) || !Number.isInteger(parsedPort) || parsedPort <= 0) {
+    throw new Error(`Invalid PORT: ${env.PORT ?? ""}. Expected a positive integer.`);
+  }
+
   return {
-    port: Number(env.PORT ?? 4317),
+    port: parsedPort,
     databasePath: path.resolve(env.DATABASE_PATH ?? "./data/workbench.sqlite"),
     browserProfileDir: path.resolve(env.BROWSER_PROFILE_DIR ?? "./data/browser-profile"),
     creatorUrl: env.XHS_CREATOR_URL ?? "https://creator.xiaohongshu.com/publish/publish",

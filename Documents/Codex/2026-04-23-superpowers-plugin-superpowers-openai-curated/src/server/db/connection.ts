@@ -12,6 +12,8 @@ export function openDatabase(databasePath: string): SqliteDatabase {
 }
 
 export function migrate(db: SqliteDatabase) {
+  db.pragma("foreign_keys = ON");
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS drafts (
       id TEXT PRIMARY KEY,
