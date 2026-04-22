@@ -23,6 +23,11 @@ export default function App() {
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [preparingPublish, setPreparingPublish] = useState(false);
   const preparingPublishRef = useRef(false);
+  const draftVersionRef = useRef(0);
+
+  function invalidateDraftVersion() {
+    draftVersionRef.current += 1;
+  }
 
   function markDraftDirty() {
     setMessage((currentMessage) =>
@@ -31,6 +36,7 @@ export default function App() {
         : currentMessage
     );
     setSavedDraft(null);
+    invalidateDraftVersion();
   }
 
   function resetGeneratedState() {
@@ -40,6 +46,7 @@ export default function App() {
     setHashtags("");
     setImagePaths("");
     setSavedDraft(null);
+    invalidateDraftVersion();
   }
 
   async function handleGenerate() {
@@ -81,6 +88,7 @@ export default function App() {
           .map((value) => value.trim())
           .filter(Boolean)
       });
+      invalidateDraftVersion();
       setSavedDraft(saved);
       setMessage("草稿已保存");
     } catch (error) {
@@ -97,13 +105,18 @@ export default function App() {
       return;
     }
 
+    const requestDraftVersion = draftVersionRef.current;
     setPreparingPublish(true);
     preparingPublishRef.current = true;
     try {
       const run = await preparePublish(savedDraft.id);
-      setMessage(`已启动填充流程：${run.message}`);
+      if (requestDraftVersion === draftVersionRef.current) {
+        setMessage(`已启动填充流程：${run.message}`);
+      }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "启动填充失败");
+      if (requestDraftVersion === draftVersionRef.current) {
+        setMessage(error instanceof Error ? error.message : "启动填充失败");
+      }
     } finally {
       setPreparingPublish(false);
       preparingPublishRef.current = false;

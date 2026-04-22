@@ -233,6 +233,86 @@ describe("App", () => {
     expect(prepareButton).toBeEnabled();
   });
 
+  it("ignores stale prepare responses after edit while pending", async () => {
+    const deferredPrepare = createDeferredResponse();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/generate") {
+          return createJsonResponse(generatedNote, 200);
+        }
+        if (url === "/api/drafts" && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_1",
+            topic: "春天通勤包推荐",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: "正文内容",
+            hashtags: ["通勤", "包包推荐"],
+            coverIdeas: ["封面建议"],
+            factChecks: ["确认价格"],
+            imagePaths: [],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+          return deferredPrepare.promise;
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "春天通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "标题2" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => {
+      expect(screen.getByText("草稿已保存")).toBeInTheDocument();
+    });
+
+    const prepareButton = screen.getByRole("button", { name: "打开创作中心并填充" });
+    fireEvent.click(prepareButton);
+    fireEvent.change(screen.getByLabelText("正文"), {
+      target: { value: "正文内容-再次修改" }
+    });
+
+    expect(prepareButton).toBeDisabled();
+
+    deferredPrepare.resolve(
+      new Response(
+        JSON.stringify({
+          id: "run_1",
+          draftId: "draft_1",
+          status: "started",
+          message: "Opening creator center",
+          createdAt: new Date().toISOString()
+        }),
+        { status: 202, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("已启动填充流程：Opening creator center")).not.toBeInTheDocument();
+    });
+    expect(prepareButton).toBeDisabled();
+
+    fireEvent.click(prepareButton);
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => {
+      expect(screen.getByText("草稿已保存")).toBeInTheDocument();
+    });
+    expect(prepareButton).toBeEnabled();
+  });
+
   it("clears old draft state when generation fails on retry", async () => {
     let generateCalls = 0;
     vi.stubGlobal(
