@@ -1,5 +1,6 @@
 import { getConfig } from "./config";
 import { createOpenAICompletionClient, generateNote } from "./ai/generator";
+import { preparePublish } from "./automation/publisher";
 import { createDraftRepository } from "./drafts/draftRepository";
 import { openDatabase } from "./db/connection";
 import { createApp } from "./http/app";
@@ -12,8 +13,7 @@ const completionClient = createOpenAICompletionClient(config);
 const app = createApp({
   repo,
   generator: (input) => generateNote(input, completionClient),
-  preparePublish: async (draftId) =>
-    repo.createAutomationRun(draftId, "failed", "Publisher service is connected in Task 6")
+  preparePublish: (draftId) => preparePublish(draftId, repo, config)
 });
 
 app.listen(config.port, "127.0.0.1", () => {
