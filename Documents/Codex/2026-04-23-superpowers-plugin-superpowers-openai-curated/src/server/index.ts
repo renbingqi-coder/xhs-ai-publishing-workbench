@@ -1,12 +1,21 @@
-import express from "express";
+import { getConfig } from "./config";
+import { createOpenAICompletionClient, generateNote } from "./ai/generator";
+import { createDraftRepository } from "./drafts/draftRepository";
+import { openDatabase } from "./db/connection";
+import { createApp } from "./http/app";
 
-const app = express();
+const config = getConfig();
+const db = openDatabase(config.databasePath);
+const repo = createDraftRepository(db);
+const completionClient = createOpenAICompletionClient(config);
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+const app = createApp({
+  repo,
+  generator: (input) => generateNote(input, completionClient),
+  preparePublish: async (draftId) =>
+    repo.createAutomationRun(draftId, "failed", "Publisher service is connected in Task 6")
 });
 
-const port = Number(process.env.PORT || 4317);
-app.listen(port, "127.0.0.1", () => {
-  console.log(`xiaohongshu AI workbench server is listening on 127.0.0.1:${port}`);
+app.listen(config.port, "127.0.0.1", () => {
+  console.log(`Workbench API listening on http://127.0.0.1:${config.port}`);
 });
