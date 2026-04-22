@@ -2,59 +2,77 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../../src/client/App";
 
 describe("App", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/generate") {
-          return new Response(
-            JSON.stringify({
-              titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
-              body: "正文内容",
-              hashtags: ["通勤", "包包推荐"],
-              coverIdeas: ["封面建议"],
-              factChecks: ["确认价格"],
-              template: "auto"
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          );
-        }
-        if (url === "/api/drafts" && init?.method === "POST") {
-          return new Response(
-            JSON.stringify({
-              id: "draft_1",
-              topic: "春天通勤包推荐",
-              template: "auto",
-              selectedTitle: "标题1",
-              titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
-              body: "正文内容",
-              hashtags: ["通勤", "包包推荐"],
-              coverIdeas: ["封面建议"],
-              factChecks: ["确认价格"],
-              imagePaths: [],
-              status: "draft",
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            }),
-            { status: 201, headers: { "Content-Type": "application/json" } }
-          );
-        }
-        if (url === "/api/drafts") {
-          return new Response(JSON.stringify([]), {
-            status: 200,
-            headers: { "Content-Type": "application/json" }
-          });
-        }
-        return new Response(JSON.stringify({ error: "Unexpected request" }), { status: 500 });
-      })
-    );
-  });
+  const generatedNote = {
+    titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+    body: "正文内容",
+    hashtags: ["通勤", "包包推荐"],
+    coverIdeas: ["封面建议"],
+    factChecks: ["确认价格"],
+    template: "auto"
+  } satisfies {
+    titleOptions: string[];
+    body: string;
+    hashtags: string[];
+    coverIdeas: string[];
+    factChecks: string[];
+    template: "auto";
+  };
+
+  const generatedNote2 = {
+    ...generatedNote,
+    body: "新的正文内容",
+    titleOptions: ["二选1", "二选2", "二选3", "二选4", "二选5"],
+    template: "local"
+  } satisfies {
+    titleOptions: string[];
+    body: string;
+    hashtags: string[];
+    coverIdeas: string[];
+    factChecks: string[];
+    template: "local";
+  };
+
+  function createJsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("generates and saves a draft", async () => {
+  it("generates and saves a draft with edited content", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        if (url === "/api/generate") {
+          return createJsonResponse(generatedNote, 200);
+        }
+        if (url === "/api/drafts" && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_1",
+            topic: "春天通勤包推荐",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: "正文内容",
+            hashtags: ["通勤", "包包推荐"],
+            coverIdeas: ["封面建议"],
+            factChecks: ["确认价格"],
+            imagePaths: [],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        return createJsonResponse([]);
+      })
+    );
+
     render(<App />);
 
     fireEvent.change(screen.getByLabelText("一句话主题"), {
@@ -65,10 +83,150 @@ describe("App", () => {
     expect(await screen.findByText("标题1")).toBeInTheDocument();
     expect(screen.getByDisplayValue("正文内容")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "标题2" }));
+    fireEvent.change(screen.getByLabelText("正文"), {
+      target: { value: "正文内容-修改版" }
+    });
+    fireEvent.change(screen.getByLabelText("标签"), {
+      target: { value: "通勤 包包推荐 编辑" }
+    });
+    fireEvent.change(screen.getByLabelText("图片路径，一行一个"), {
+      target: { value: "/tmp/a.png\n/tmp/b.png" }
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
 
     await waitFor(() => {
       expect(screen.getByText("草稿已保存")).toBeInTheDocument();
     });
+
+    const draftRequest = calls.find(([requestUrl]) => requestUrl === "/api/drafts");
+    expect(draftRequest).toBeDefined();
+    const payload = JSON.parse((draftRequest?.[1]?.body as string | undefined) ?? "{}");
+    expect(payload).toMatchObject({
+      topic: "春天通勤包推荐",
+      template: "auto",
+      selectedTitle: "标题2",
+      body: "正文内容-修改版",
+      hashtags: ["通勤", "包包推荐", "编辑"],
+      imagePaths: ["/tmp/a.png", "/tmp/b.png"]
+    });
+  });
+
+  it("clears old draft state when generation fails on retry", async () => {
+    let generateCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/generate") {
+          generateCalls += 1;
+          if (generateCalls === 1) {
+            return createJsonResponse(generatedNote, 200);
+          }
+          return new Response("generation service unavailable", { status: 503 });
+        }
+        if (url === "/api/drafts" && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_1",
+            topic: "春天通勤包推荐",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: generatedNote.body,
+            hashtags: generatedNote.hashtags,
+            coverIdeas: generatedNote.coverIdeas,
+            factChecks: generatedNote.factChecks,
+            imagePaths: [],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        return createJsonResponse([]);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "春天通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("正文内容")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "夏季通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("generation service unavailable")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("标题1")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("正文内容")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
+  });
+
+  it("resets image paths after a later successful generation", async () => {
+    let generateCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/generate") {
+          generateCalls += 1;
+          if (generateCalls === 1) {
+            return createJsonResponse(generatedNote, 200);
+          }
+          return createJsonResponse(generatedNote2, 200);
+        }
+        if (url === "/api/drafts" && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_1",
+            topic: "春天通勤包推荐",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: generatedNote.body,
+            hashtags: generatedNote.hashtags,
+            coverIdeas: generatedNote.coverIdeas,
+            factChecks: generatedNote.factChecks,
+            imagePaths: [],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        return createJsonResponse([]);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "春天通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("图片路径，一行一个"), {
+      target: { value: "/tmp/a.png\n/tmp/b.png" }
+    });
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "新的主题" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("二选1")).toBeInTheDocument();
+    });
+
+    const imagePathsInput = screen.getByLabelText("图片路径，一行一个") as HTMLTextAreaElement;
+    expect(imagePathsInput.value).toBe("");
+    expect(screen.getByLabelText("标题")).toHaveValue("二选1");
+    expect(screen.getByDisplayValue("新的正文内容")).toBeInTheDocument();
   });
 });

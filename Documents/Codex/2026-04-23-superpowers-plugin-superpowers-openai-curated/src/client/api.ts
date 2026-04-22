@@ -8,14 +8,29 @@ import {
 } from "../shared/schemas";
 
 async function parseJson<T>(response: Response, parser: { parse(value: unknown): T }) {
-  const data = (await response.json()) as unknown;
+  const text = await response.text();
+  let data: unknown;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = undefined;
+    }
+  }
+
   if (!response.ok) {
     const message =
       typeof data === "object" && data !== null && "error" in data
         ? String((data as { error: unknown }).error)
-        : "Request failed";
+        : text || response.statusText || "Request failed";
     throw new Error(message);
   }
+
+  if (data === undefined) {
+    throw new Error("Invalid JSON response");
+  }
+
   return parser.parse(data);
 }
 

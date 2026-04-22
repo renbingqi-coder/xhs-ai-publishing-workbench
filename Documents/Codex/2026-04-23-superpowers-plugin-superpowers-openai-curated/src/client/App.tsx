@@ -21,15 +21,31 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
+  function clearSavedMessage() {
+    if (message === "草稿已保存") {
+      setMessage("");
+    }
+  }
+
+  function resetGeneratedState() {
+    setGenerated(null);
+    setSelectedTitle("");
+    setBody("");
+    setHashtags("");
+    setImagePaths("");
+  }
+
   async function handleGenerate() {
     setLoading(true);
     setMessage("");
+    resetGeneratedState();
     try {
       const note = await generateDraft(topic, template);
       setGenerated(note);
       setSelectedTitle(note.titleOptions[0]);
       setBody(note.body);
       setHashtags(note.hashtags.join(" "));
+      setImagePaths("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "生成失败");
     } finally {
@@ -77,10 +93,13 @@ export default function App() {
         <div className="layout">
           <section className="panel composer">
             <label htmlFor="topic">一句话主题</label>
-            <textarea
+                <textarea
               id="topic"
               value={topic}
-              onChange={(event) => setTopic(event.target.value)}
+              onChange={(event) => {
+                setTopic(event.target.value);
+                clearSavedMessage();
+              }}
               placeholder="例如：春天通勤包推荐"
               rows={4}
             />
@@ -89,7 +108,10 @@ export default function App() {
             <select
               id="template"
               value={template}
-              onChange={(event) => setTemplate(event.target.value as NoteTemplate)}
+              onChange={(event) => {
+                setTemplate(event.target.value as NoteTemplate);
+                clearSavedMessage();
+              }}
             >
               {templates.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -113,7 +135,10 @@ export default function App() {
                       type="button"
                       key={title}
                       className={title === selectedTitle ? "selected" : ""}
-                      onClick={() => setSelectedTitle(title)}
+                      onClick={() => {
+                        setSelectedTitle(title);
+                        clearSavedMessage();
+                      }}
                     >
                       {title}
                     </button>
@@ -124,25 +149,41 @@ export default function App() {
                 <input
                   id="selected-title"
                   value={selectedTitle}
-                  onChange={(event) => setSelectedTitle(event.target.value)}
+                  onChange={(event) => {
+                    setSelectedTitle(event.target.value);
+                    clearSavedMessage();
+                  }}
                 />
 
                 <label htmlFor="body">正文</label>
                 <textarea
                   id="body"
                   value={body}
-                  onChange={(event) => setBody(event.target.value)}
+                  onChange={(event) => {
+                    setBody(event.target.value);
+                    clearSavedMessage();
+                  }}
                   rows={12}
                 />
 
                 <label htmlFor="hashtags">标签</label>
-                <input id="hashtags" value={hashtags} onChange={(event) => setHashtags(event.target.value)} />
+                <input
+                  id="hashtags"
+                  value={hashtags}
+                  onChange={(event) => {
+                    setHashtags(event.target.value);
+                    clearSavedMessage();
+                  }}
+                />
 
                 <label htmlFor="image-paths">图片路径，一行一个</label>
                 <textarea
                   id="image-paths"
                   value={imagePaths}
-                  onChange={(event) => setImagePaths(event.target.value)}
+                  onChange={(event) => {
+                    setImagePaths(event.target.value);
+                    clearSavedMessage();
+                  }}
                   rows={4}
                 />
 
