@@ -36,8 +36,17 @@ async function parseJson<T>(response: Response, parser: { parse(value: unknown):
   return parser.parse(data);
 }
 
+const defaultApiBaseUrl = "http://127.0.0.1:4317";
+
+function apiUrl(path: string) {
+  const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+  const baseUrl =
+    configuredBaseUrl === undefined ? defaultApiBaseUrl : configuredBaseUrl.replace(/\/$/, "");
+  return `${baseUrl}${path}`;
+}
+
 export async function generateDraft(topic: string, template: NoteTemplate): Promise<GeneratedNote> {
-  const response = await fetch("/api/generate", {
+  const response = await fetch(apiUrl("/api/generate"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ topic, template })
@@ -46,7 +55,7 @@ export async function generateDraft(topic: string, template: NoteTemplate): Prom
 }
 
 export async function saveDraft(input: UpsertDraftInput): Promise<Draft> {
-  const response = await fetch("/api/drafts", {
+  const response = await fetch(apiUrl("/api/drafts"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input)
@@ -55,7 +64,7 @@ export async function saveDraft(input: UpsertDraftInput): Promise<Draft> {
 }
 
 export async function preparePublish(draftId: string): Promise<AutomationRun> {
-  const response = await fetch(`/api/drafts/${draftId}/prepare-publish`, {
+  const response = await fetch(apiUrl(`/api/drafts/${draftId}/prepare-publish`), {
     method: "POST"
   });
   return parseJson(response, automationRunSchema);

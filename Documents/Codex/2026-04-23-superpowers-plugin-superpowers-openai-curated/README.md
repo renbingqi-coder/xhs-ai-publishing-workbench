@@ -17,7 +17,7 @@
    cp .env.example .env
    ```
 
-   填写 `OPENAI_API_KEY`，必要时调整 `OPENAI_BASE_URL` 和 `OPENAI_MODEL`。
+   填写 `OPENAI_API_KEY`，必要时调整 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `VITE_API_BASE_URL`。默认后端地址是 `http://127.0.0.1:4317`。
 
 3. 启动：
 

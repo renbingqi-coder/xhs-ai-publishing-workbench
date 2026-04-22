@@ -7,6 +7,8 @@ type Deferred<T> = {
 };
 
 describe("App", () => {
+  const apiUrl = (path: string) => `http://127.0.0.1:4317${path}`;
+
   const generatedNote = {
     titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
     body: "正文内容",
@@ -66,10 +68,10 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
-        if (url === "/api/drafts" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
           return createJsonResponse({
             id: "draft_1",
             topic: "春天通勤包推荐",
@@ -86,7 +88,7 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
-        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts/draft_1/prepare-publish") && init?.method === "POST") {
           return new Response(
             JSON.stringify({
               id: "run_1",
@@ -142,7 +144,7 @@ describe("App", () => {
     expect(prepareButton).toBeDisabled();
     expect(screen.queryByText("已启动填充流程：Opening creator center")).not.toBeInTheDocument();
 
-    const draftRequest = calls.find(([requestUrl]) => requestUrl === "/api/drafts");
+    const draftRequest = calls.find(([requestUrl]) => requestUrl === apiUrl("/api/drafts"));
     expect(draftRequest).toBeDefined();
     const payload = JSON.parse((draftRequest?.[1]?.body as string | undefined) ?? "{}");
     expect(payload).toMatchObject({
@@ -162,10 +164,10 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
-        if (url === "/api/drafts" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
           return createJsonResponse({
             id: "draft_1",
             topic: "春天通勤包推荐",
@@ -182,7 +184,7 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
-        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts/draft_1/prepare-publish") && init?.method === "POST") {
           return deferredPrepare.promise;
         }
         return throwForUnexpectedRequest(url, init);
@@ -209,7 +211,7 @@ describe("App", () => {
     fireEvent.click(prepareButton);
 
     const prepareCalls = calls.filter(
-      ([requestUrl]) => requestUrl === "/api/drafts/draft_1/prepare-publish"
+      ([requestUrl]) => requestUrl === apiUrl("/api/drafts/draft_1/prepare-publish")
     );
     expect(prepareCalls).toHaveLength(1);
     expect(prepareButton).toBeDisabled();
@@ -238,10 +240,10 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
-        if (url === "/api/drafts" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
           return createJsonResponse({
             id: "draft_1",
             topic: "春天通勤包推荐",
@@ -258,7 +260,7 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
-        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts/draft_1/prepare-publish") && init?.method === "POST") {
           return deferredPrepare.promise;
         }
         return throwForUnexpectedRequest(url, init);
@@ -318,7 +320,7 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           return deferredGenerate.promise;
         }
         return throwForUnexpectedRequest(url, init);
@@ -350,14 +352,14 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           generateCalls += 1;
           if (generateCalls === 1) {
             return createJsonResponse(generatedNote, 200);
           }
           return new Response("generation service unavailable", { status: 503 });
         }
-        if (url === "/api/drafts" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
           return createJsonResponse({
             id: "draft_1",
             topic: "春天通勤包推荐",
@@ -407,14 +409,14 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/generate") {
+        if (url === apiUrl("/api/generate")) {
           generateCalls += 1;
           if (generateCalls === 1) {
             return createJsonResponse(generatedNote, 200);
           }
           return createJsonResponse(generatedNote2, 200);
         }
-        if (url === "/api/drafts" && init?.method === "POST") {
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
           return createJsonResponse({
             id: "draft_1",
             topic: "春天通勤包推荐",
