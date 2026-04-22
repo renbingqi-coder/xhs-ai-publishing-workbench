@@ -1,13 +1,176 @@
+import { useState } from "react";
+import type { GeneratedNote, NoteTemplate } from "../shared/schemas";
+import { generateDraft, saveDraft } from "./api";
+
+const templates: Array<{ value: NoteTemplate; label: string }> = [
+  { value: "auto", label: "自动" },
+  { value: "shopping", label: "带货/商品种草" },
+  { value: "local", label: "本地生活/探店" },
+  { value: "knowledge", label: "知识干货" },
+  { value: "personal", label: "个人 IP" }
+];
+
 export default function App() {
+  const [topic, setTopic] = useState("");
+  const [template, setTemplate] = useState<NoteTemplate>("auto");
+  const [generated, setGenerated] = useState<GeneratedNote | null>(null);
+  const [selectedTitle, setSelectedTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [hashtags, setHashtags] = useState("");
+  const [imagePaths, setImagePaths] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleGenerate() {
+    setLoading(true);
+    setMessage("");
+    try {
+      const note = await generateDraft(topic, template);
+      setGenerated(note);
+      setSelectedTitle(note.titleOptions[0]);
+      setBody(note.body);
+      setHashtags(note.hashtags.join(" "));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "生成失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSave() {
+    if (!generated) {
+      setMessage("请先生成草稿");
+      return;
+    }
+
+    try {
+      await saveDraft({
+        topic,
+        template: generated.template,
+        selectedTitle,
+        titleOptions: generated.titleOptions,
+        body,
+        hashtags: hashtags.split(/\s+/).filter(Boolean),
+        coverIdeas: generated.coverIdeas,
+        factChecks: generated.factChecks,
+        imagePaths: imagePaths
+          .split("\n")
+          .map((value) => value.trim())
+          .filter(Boolean)
+      });
+      setMessage("草稿已保存");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "保存失败");
+    }
+  }
+
   return (
     <main className="app-shell">
       <section className="workspace">
-        <h1>小红书 AI 发布工作台</h1>
-        <form className="composer">
-          <label htmlFor="topic">一句话主题</label>
-          <textarea id="topic" name="topic" placeholder="例如：春天通勤包推荐" rows={4} />
-          <button type="button">生成草稿</button>
-        </form>
+        <header className="topbar">
+          <div>
+            <h1>小红书 AI 发布工作台</h1>
+            <p>输入一句话主题，生成可编辑草稿，再准备填入创作中心。</p>
+          </div>
+        </header>
+
+        <div className="layout">
+          <section className="panel composer">
+            <label htmlFor="topic">一句话主题</label>
+            <textarea
+              id="topic"
+              value={topic}
+              onChange={(event) => setTopic(event.target.value)}
+              placeholder="例如：春天通勤包推荐"
+              rows={4}
+            />
+
+            <label htmlFor="template">模板类型</label>
+            <select
+              id="template"
+              value={template}
+              onChange={(event) => setTemplate(event.target.value as NoteTemplate)}
+            >
+              {templates.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+
+            <button type="button" onClick={handleGenerate} disabled={loading || !topic.trim()}>
+              {loading ? "生成中" : "生成草稿"}
+            </button>
+          </section>
+
+          <section className="panel editor">
+            <h2>草稿编辑</h2>
+            {generated ? (
+              <>
+                <div className="title-options">
+                  {generated.titleOptions.map((title) => (
+                    <button
+                      type="button"
+                      key={title}
+                      className={title === selectedTitle ? "selected" : ""}
+                      onClick={() => setSelectedTitle(title)}
+                    >
+                      {title}
+                    </button>
+                  ))}
+                </div>
+
+                <label htmlFor="selected-title">标题</label>
+                <input
+                  id="selected-title"
+                  value={selectedTitle}
+                  onChange={(event) => setSelectedTitle(event.target.value)}
+                />
+
+                <label htmlFor="body">正文</label>
+                <textarea
+                  id="body"
+                  value={body}
+                  onChange={(event) => setBody(event.target.value)}
+                  rows={12}
+                />
+
+                <label htmlFor="hashtags">标签</label>
+                <input id="hashtags" value={hashtags} onChange={(event) => setHashtags(event.target.value)} />
+
+                <label htmlFor="image-paths">图片路径，一行一个</label>
+                <textarea
+                  id="image-paths"
+                  value={imagePaths}
+                  onChange={(event) => setImagePaths(event.target.value)}
+                  rows={4}
+                />
+
+                <div className="insights">
+                  <h3>封面建议</h3>
+                  <ul>
+                    {generated.coverIdeas.map((idea) => (
+                      <li key={idea}>{idea}</li>
+                    ))}
+                  </ul>
+                  <h3>需要确认</h3>
+                  <ul>
+                    {generated.factChecks.map((fact) => (
+                      <li key={fact}>{fact}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button type="button" onClick={handleSave}>
+                  保存草稿
+                </button>
+              </>
+            ) : (
+              <p className="empty">生成后会在这里编辑标题、正文、标签和图片。</p>
+            )}
+            {message && <p className="message">{message}</p>}
+          </section>
+        </div>
       </section>
     </main>
   );
