@@ -72,7 +72,7 @@ describe("AI generator", () => {
     expect(client.createCompletion).not.toHaveBeenCalled();
   });
 
-  it("throws OPENAI_API_KEY is missing before network call when key is empty", async () => {
+  it("explains that local service cannot reuse the current Codex session key", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const config: AppConfig = {
       port: 4317,
@@ -85,7 +85,9 @@ describe("AI generator", () => {
     };
 
     const client = createOpenAICompletionClient(config);
-    await expect(client.createCompletion("prompt")).rejects.toThrow("OPENAI_API_KEY is missing");
+    await expect(client.createCompletion("prompt")).rejects.toThrow(
+      "本地服务不能读取当前 Codex 会话凭证，请在 .env 配置 OPENAI_API_KEY。"
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

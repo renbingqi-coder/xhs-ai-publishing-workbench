@@ -31,7 +31,7 @@ export function createOpenAICompletionClient(config: AppConfig): CompletionClien
   return {
     async createCompletion(prompt: string) {
       if (!config.openaiApiKey) {
-        throw new Error("OPENAI_API_KEY is missing");
+        throw new Error("本地服务不能读取当前 Codex 会话凭证，请在 .env 配置 OPENAI_API_KEY。");
       }
 
       if (openAIClient === null) {
