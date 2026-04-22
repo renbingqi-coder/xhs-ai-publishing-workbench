@@ -14,6 +14,12 @@ describe("publisher", () => {
           <input aria-label="标签" />
           <input aria-label="图片上传" type="file" multiple />
           <button data-testid="publish">发布</button>
+          <script>
+            window.publishClicked = 0;
+            document.querySelector("[data-testid='publish']").addEventListener("click", () => {
+              window.publishClicked += 1;
+            });
+          </script>
         </body>
       </html>
     `);
@@ -38,6 +44,7 @@ describe("publisher", () => {
     await expect(page.locator("[aria-label='正文']").inputValue()).resolves.toBe("正文内容");
     await expect(page.locator("[aria-label='标签']").inputValue()).resolves.toBe("#通勤 #包包推荐");
     await expect(page.locator("[data-testid='publish']").isVisible()).resolves.toBe(true);
+    await expect(page.evaluate(() => (window as { publishClicked?: number }).publishClicked)).resolves.toBe(0);
 
     await browser.close();
   });
