@@ -130,10 +130,11 @@ export async function preparePublish(
   }
 
   repo.createAutomationRun(draft.id, "started", "Opening creator center");
-  const context = await launchPublisherContext(config);
-  const page = context.pages()[0] ?? (await context.newPage());
 
   try {
+    const context = await launchPublisherContext(config);
+    const page = await context.newPage();
+
     await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
     repo.createAutomationRun(draft.id, "waiting_login", "If login is required, complete it in the browser");
     await waitForAnySelector(page, [...creatorSelectors.title, ...creatorSelectors.body]);
