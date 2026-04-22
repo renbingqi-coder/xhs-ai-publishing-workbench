@@ -313,6 +313,38 @@ describe("App", () => {
     expect(prepareButton).toBeEnabled();
   });
 
+  it("ignores stale generation responses after topic changes while pending", async () => {
+    const deferredGenerate = createDeferredResponse();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/generate") {
+          return deferredGenerate.promise;
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "春天通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "夏季通勤包推荐" }
+    });
+
+    deferredGenerate.resolve(createJsonResponse(generatedNote, 200));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "生成草稿" })).toBeEnabled();
+    });
+    expect(screen.queryByText("标题1")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("正文内容")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
+  });
+
   it("clears old draft state when generation fails on retry", async () => {
     let generateCalls = 0;
     vi.stubGlobal(

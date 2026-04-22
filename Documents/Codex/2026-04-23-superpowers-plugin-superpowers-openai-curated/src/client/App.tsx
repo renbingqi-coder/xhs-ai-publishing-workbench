@@ -53,15 +53,23 @@ export default function App() {
     setLoading(true);
     setMessage("");
     resetGeneratedState();
+    const requestDraftVersion = draftVersionRef.current;
+    const requestTopic = topic;
+    const requestTemplate = template;
     try {
-      const note = await generateDraft(topic, template);
+      const note = await generateDraft(requestTopic, requestTemplate);
+      if (requestDraftVersion !== draftVersionRef.current) {
+        return;
+      }
       setGenerated(note);
       setSelectedTitle(note.titleOptions[0]);
       setBody(note.body);
       setHashtags(note.hashtags.join(" "));
       setImagePaths("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "生成失败");
+      if (requestDraftVersion === draftVersionRef.current) {
+        setMessage(error instanceof Error ? error.message : "生成失败");
+      }
     } finally {
       setLoading(false);
     }
@@ -136,7 +144,7 @@ export default function App() {
         <div className="layout">
           <section className="panel composer">
             <label htmlFor="topic">一句话主题</label>
-                <textarea
+            <textarea
               id="topic"
               value={topic}
               onChange={(event) => {
