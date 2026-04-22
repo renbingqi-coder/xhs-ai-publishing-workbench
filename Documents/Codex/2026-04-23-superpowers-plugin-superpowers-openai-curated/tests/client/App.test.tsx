@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../../src/client/App";
 
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+};
+
 describe("App", () => {
   const generatedNote = {
     titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
@@ -37,6 +42,18 @@ describe("App", () => {
       status,
       headers: { "Content-Type": "application/json" }
     });
+  }
+
+  function createDeferredResponse(): Deferred<Response> {
+    let resolve!: (value: Response) => void;
+    const promise = new Promise<Response>((resolveFn) => {
+      resolve = resolveFn;
+    });
+    return { promise, resolve };
+  }
+
+  function throwForUnexpectedRequest(url: string, init?: RequestInit): never {
+    throw new Error(`Unexpected request: ${url} (${init?.method ?? "GET"})`);
   }
 
   afterEach(() => {
@@ -81,7 +98,7 @@ describe("App", () => {
             { status: 202, headers: { "Content-Type": "application/json" } }
           );
         }
-        return createJsonResponse([]);
+        return throwForUnexpectedRequest(url, init);
       })
     );
 
@@ -94,7 +111,8 @@ describe("App", () => {
 
     expect(await screen.findByText("标题1")).toBeInTheDocument();
     expect(screen.getByDisplayValue("正文内容")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeDisabled();
+    const prepareButton = screen.getByRole("button", { name: "打开创作中心并填充" });
+    expect(prepareButton).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "标题2" }));
     fireEvent.change(screen.getByLabelText("正文"), {
@@ -112,8 +130,8 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("草稿已保存")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "打开创作中心并填充" }));
+    expect(prepareButton).toBeEnabled();
+    fireEvent.click(prepareButton);
     await waitFor(() => {
       expect(screen.getByText("已启动填充流程：Opening creator center")).toBeInTheDocument();
     });
@@ -121,7 +139,8 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("正文"), {
       target: { value: "正文内容-再改版" }
     });
-    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeDisabled();
+    expect(prepareButton).toBeDisabled();
+    expect(screen.queryByText("已启动填充流程：Opening creator center")).not.toBeInTheDocument();
 
     const draftRequest = calls.find(([requestUrl]) => requestUrl === "/api/drafts");
     expect(draftRequest).toBeDefined();
@@ -134,6 +153,84 @@ describe("App", () => {
       hashtags: ["通勤", "包包推荐", "编辑"],
       imagePaths: ["/tmp/a.png", "/tmp/b.png"]
     });
+  });
+
+  it("prevents duplicate prepare publish requests while one is in-flight", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const deferredPrepare = createDeferredResponse();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        if (url === "/api/generate") {
+          return createJsonResponse(generatedNote, 200);
+        }
+        if (url === "/api/drafts" && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_1",
+            topic: "春天通勤包推荐",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: "正文内容",
+            hashtags: ["通勤", "包包推荐"],
+            coverIdeas: ["封面建议"],
+            factChecks: ["确认价格"],
+            imagePaths: [],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        if (url === "/api/drafts/draft_1/prepare-publish" && init?.method === "POST") {
+          return deferredPrepare.promise;
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "春天通勤包推荐" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "标题2" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("草稿已保存")).toBeInTheDocument();
+    });
+
+    const prepareButton = screen.getByRole("button", { name: "打开创作中心并填充" });
+    fireEvent.click(prepareButton);
+    fireEvent.click(prepareButton);
+
+    const prepareCalls = calls.filter(
+      ([requestUrl]) => requestUrl === "/api/drafts/draft_1/prepare-publish"
+    );
+    expect(prepareCalls).toHaveLength(1);
+    expect(prepareButton).toBeDisabled();
+
+    deferredPrepare.resolve(
+      new Response(
+        JSON.stringify({
+          id: "run_1",
+          draftId: "draft_1",
+          status: "started",
+          message: "Opening creator center",
+          createdAt: new Date().toISOString()
+        }),
+        { status: 202, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("已启动填充流程：Opening creator center")).toBeInTheDocument();
+    });
+    expect(prepareButton).toBeEnabled();
   });
 
   it("clears old draft state when generation fails on retry", async () => {
@@ -165,7 +262,7 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
-        return createJsonResponse([]);
+        return throwForUnexpectedRequest(url, init);
       })
     );
 
@@ -222,7 +319,7 @@ describe("App", () => {
             updatedAt: new Date().toISOString()
           });
         }
-        return createJsonResponse([]);
+        return throwForUnexpectedRequest(url, init);
       })
     );
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Draft, GeneratedNote, NoteTemplate } from "../shared/schemas";
 import { generateDraft, preparePublish, saveDraft } from "./api";
 
@@ -21,11 +21,15 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
+  const [preparingPublish, setPreparingPublish] = useState(false);
+  const preparingPublishRef = useRef(false);
 
   function markDraftDirty() {
-    if (message === "草稿已保存") {
-      setMessage("");
-    }
+    setMessage((currentMessage) =>
+      currentMessage === "草稿已保存" || currentMessage.startsWith("已启动填充流程：")
+        ? ""
+        : currentMessage
+    );
     setSavedDraft(null);
   }
 
@@ -85,16 +89,24 @@ export default function App() {
   }
 
   async function handlePreparePublish() {
+    if (preparingPublishRef.current) {
+      return;
+    }
     if (!savedDraft) {
       setMessage("请先保存草稿");
       return;
     }
 
+    setPreparingPublish(true);
+    preparingPublishRef.current = true;
     try {
       const run = await preparePublish(savedDraft.id);
       setMessage(`已启动填充流程：${run.message}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "启动填充失败");
+    } finally {
+      setPreparingPublish(false);
+      preparingPublishRef.current = false;
     }
   }
 
@@ -226,7 +238,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handlePreparePublish}
-                  disabled={!savedDraft}
+                  disabled={!savedDraft || preparingPublish}
                 >
                   打开创作中心并填充
                 </button>
