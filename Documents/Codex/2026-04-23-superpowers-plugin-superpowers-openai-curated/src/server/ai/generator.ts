@@ -1,0 +1,84 @@
+import OpenAI from "openai";
+import {
+  generatedNoteSchema,
+  type GeneratedNote,
+  type NoteTemplate,
+  templateSchema
+} from "../../shared/schemas";
+import { z } from "zod";
+import type { AppConfig } from "../config";
+import { buildPrompt } from "./prompt";
+
+export { buildPrompt };
+
+export type GenerateNoteInput = {
+  topic: string;
+  template: NoteTemplate;
+};
+
+export type CompletionClient = {
+  createCompletion(prompt: string): Promise<string>;
+};
+
+const generateNoteInputSchema = z.object({
+  topic: z.string().trim().min(1),
+  template: templateSchema
+});
+
+export function createOpenAICompletionClient(config: AppConfig): CompletionClient {
+  let openAIClient: OpenAI | null = null;
+
+  return {
+    async createCompletion(prompt: string) {
+      if (!config.openaiApiKey) {
+        throw new Error("OPENAI_API_KEY is missing");
+      }
+
+      if (openAIClient === null) {
+        openAIClient = new OpenAI({
+          apiKey: config.openaiApiKey,
+          baseURL: config.openaiBaseUrl
+        });
+      }
+
+      const response = await openAIClient.chat.completions.create({
+        model: config.openaiModel,
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        temperature: 0.8
+      });
+
+      return response.choices[0]?.message?.content ?? "";
+    }
+  };
+}
+
+function parseModelJson(raw: string): unknown {
+  if (!raw || !raw.trim()) {
+    throw new Error("AI response was empty");
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error("AI response was not valid JSON");
+  }
+}
+
+export async function generateNote(
+  input: GenerateNoteInput,
+  client: CompletionClient
+): Promise<GeneratedNote> {
+  const normalizedInput = generateNoteInputSchema.parse(input);
+  const { topic, template } = normalizedInput;
+  const prompt = buildPrompt({ topic, template });
+  const raw = await client.createCompletion(prompt);
+  const parsed = parseModelJson(raw);
+  const note = generatedNoteSchema.parse(parsed);
+
+  if (note.template !== template) {
+    throw new Error("AI response template did not match requested template");
+  }
+
+  return note;
+}
