@@ -4,6 +4,7 @@ import path from "node:path";
 export type AppConfig = {
   port: number;
   databasePath: string;
+  uploadsDir: string;
   browserProfileDir: string;
   creatorUrl: string;
   openaiApiKey: string;
@@ -20,6 +21,7 @@ export function getConfig(env = process.env): AppConfig {
   return {
     port: parsedPort,
     databasePath: path.resolve(env.DATABASE_PATH ?? "./data/workbench.sqlite"),
+    uploadsDir: path.resolve(env.UPLOADS_DIR ?? "./data/uploads"),
     browserProfileDir: path.resolve(env.BROWSER_PROFILE_DIR ?? "./data/browser-profile"),
     creatorUrl: env.XHS_CREATOR_URL ?? "https://creator.xiaohongshu.com/publish/publish",
     openaiApiKey: env.OPENAI_API_KEY ?? "",

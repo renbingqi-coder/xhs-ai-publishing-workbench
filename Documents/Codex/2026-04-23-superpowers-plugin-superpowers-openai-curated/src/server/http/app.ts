@@ -1,7 +1,13 @@
 import cors from "cors";
 import express from "express";
+import multer from "multer";
 import { z } from "zod";
-import { templateSchema, upsertDraftSchema, type GeneratedNote } from "../../shared/schemas";
+import {
+  imageUploadResponseSchema,
+  templateSchema,
+  upsertDraftSchema,
+  type GeneratedNote
+} from "../../shared/schemas";
 import type { createDraftRepository } from "../drafts/draftRepository";
 
 type DraftRepository = ReturnType<typeof createDraftRepository>;
@@ -10,6 +16,7 @@ export type AppDependencies = {
   repo: DraftRepository;
   generator: (input: { topic: string; template: z.infer<typeof templateSchema> }) => Promise<GeneratedNote>;
   preparePublish: (draftId: string) => Promise<unknown>;
+  uploadImages: (files: Express.Multer.File[]) => Promise<string[]> | string[];
 };
 
 const generateRequestSchema = z.object({
@@ -19,6 +26,7 @@ const generateRequestSchema = z.object({
 
 export function createApp(deps: AppDependencies) {
   const app = express();
+  const upload = multer({ storage: multer.memoryStorage() });
   app.use(cors({ origin: ["http://127.0.0.1:5173", "http://localhost:5173"] }));
   app.use(express.json({ limit: "2mb" }));
 
@@ -47,6 +55,21 @@ export function createApp(deps: AppDependencies) {
       return;
     }
     res.json(draft);
+  });
+
+  app.post("/api/uploads/images", upload.array("images"), async (req, res, next) => {
+    try {
+      const files = Array.isArray(req.files) ? req.files : [];
+      if (files.length === 0) {
+        res.status(400).json({ error: "At least one image is required" });
+        return;
+      }
+
+      const imagePaths = await deps.uploadImages(files);
+      res.json(imageUploadResponseSchema.parse({ imagePaths }));
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.post("/api/drafts", (req, res, next) => {

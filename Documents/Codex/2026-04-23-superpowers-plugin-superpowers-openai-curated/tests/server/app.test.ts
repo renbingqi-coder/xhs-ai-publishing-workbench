@@ -19,7 +19,8 @@ function makeApp() {
       template: "auto"
     }),
     preparePublish: async (draftId: string) =>
-      repo.createAutomationRun(draftId, "started", "Opening creator center")
+      repo.createAutomationRun(draftId, "started", "Opening creator center"),
+    uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
   });
   return { app, repo };
 }
@@ -80,5 +81,20 @@ describe("API", () => {
       .expect(202);
 
     expect(run.body.status).toBe("started");
+  });
+
+  it("uploads local images into the local cache directory", async () => {
+    const { app } = makeApp();
+
+    const response = await request(app)
+      .post("/api/uploads/images")
+      .attach("images", Buffer.from("fake-image"), {
+        filename: "cover.png",
+        contentType: "image/png"
+      })
+      .expect(200);
+
+    expect(response.body.imagePaths).toHaveLength(1);
+    expect(response.body.imagePaths[0]).toContain("cover");
   });
 });

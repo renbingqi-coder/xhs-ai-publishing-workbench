@@ -235,6 +235,86 @@ describe("App", () => {
     expect(requestUrls).toContain(apiUrl("/api/drafts/draft_auto/prepare-publish"));
   });
 
+  it("uploads selected local images and merges returned cache paths into the draft", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        if (url === apiUrl("/api/generate")) {
+          return createJsonResponse(generatedNote, 200);
+        }
+        if (url === apiUrl("/api/uploads/images") && init?.method === "POST") {
+          return createJsonResponse({
+            imagePaths: [
+              "/tmp/uploads/cover-cat.png",
+              "/tmp/uploads/detail-dog.png"
+            ]
+          });
+        }
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_upload",
+            topic: "五一去上海旅游",
+            template: "auto",
+            selectedTitle: "标题1",
+            titleOptions: generatedNote.titleOptions,
+            body: generatedNote.body,
+            hashtags: generatedNote.hashtags,
+            coverIdeas: generatedNote.coverIdeas,
+            factChecks: generatedNote.factChecks,
+            imagePaths: ["/tmp/uploads/cover-cat.png", "/tmp/uploads/detail-dog.png"],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "五一去上海旅游" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: "选择图片" })).toBeInTheDocument();
+    const imageInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(imageInput).not.toBeNull();
+
+    fireEvent.change(imageInput as HTMLInputElement, {
+      target: {
+        files: [
+          new File(["cat"], "cover-cat.png", { type: "image/png" }),
+          new File(["dog"], "detail-dog.png", { type: "image/png" })
+        ]
+      }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("图片路径，一行一个")).toHaveValue(
+        "/tmp/uploads/cover-cat.png\n/tmp/uploads/detail-dog.png"
+      );
+    });
+    expect(screen.getByText("cover-cat.png")).toBeInTheDocument();
+    expect(screen.getByText("detail-dog.png")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => {
+      expect(screen.getByText("草稿已保存")).toBeInTheDocument();
+    });
+
+    const draftRequest = calls.find(([requestUrl]) => requestUrl === apiUrl("/api/drafts"));
+    const payload = JSON.parse((draftRequest?.[1]?.body as string | undefined) ?? "{}");
+    expect(payload.imagePaths).toEqual([
+      "/tmp/uploads/cover-cat.png",
+      "/tmp/uploads/detail-dog.png"
+    ]);
+  });
+
   it("prevents duplicate prepare publish requests while one is in-flight", async () => {
     const calls: Array<[string, RequestInit | undefined]> = [];
     const deferredPrepare = createDeferredResponse();

@@ -1,23 +1,26 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type BrowserContext } from "playwright";
 
 import { fillCreatorPage } from "../../src/server/automation/publisher";
 
 describe("publisher", () => {
   let browser: Browser;
+  let context: BrowserContext;
 
   beforeAll(async () => {
     browser = await chromium.launch();
-  }, 15_000);
+    context = await browser.newContext();
+  }, 30_000);
 
   afterAll(async () => {
+    await context.close();
     await browser.close();
-  }, 15_000);
+  }, 30_000);
 
   it("fills a mock creator page and does not click publish", async () => {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setContent(`
       <html>
         <body>
@@ -68,7 +71,7 @@ describe("publisher", () => {
   }, 15_000);
 
   it("uploads images before filling fields that appear after upload", async () => {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     const imagePath = path.join(os.tmpdir(), "xhs-publisher-test-image.png");
     fs.writeFileSync(imagePath, "fake-image");
 
@@ -120,7 +123,7 @@ describe("publisher", () => {
   }, 15_000);
 
   it("switches to long-form mode when no images are provided", async () => {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setContent(`
       <html>
         <body>
@@ -168,7 +171,7 @@ describe("publisher", () => {
   }, 15_000);
 
   it("clicks the long-form tab container instead of the nested title span", async () => {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setContent(`
       <html>
         <body>
@@ -213,7 +216,7 @@ describe("publisher", () => {
   }, 15_000);
 
   it("enters the long-form editor through the new creation step", async () => {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setContent(`
       <html>
         <body>

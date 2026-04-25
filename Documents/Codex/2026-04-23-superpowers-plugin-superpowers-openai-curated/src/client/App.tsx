@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import type { Draft, GeneratedNote, NoteTemplate } from "../shared/schemas";
-import { generateDraft, preparePublish, saveDraft } from "./api";
+import { generateDraft, preparePublish, saveDraft, uploadImages } from "./api";
 
 const templates: Array<{ value: NoteTemplate; label: string }> = [
   { value: "auto", label: "自动" },
@@ -9,6 +9,22 @@ const templates: Array<{ value: NoteTemplate; label: string }> = [
   { value: "knowledge", label: "知识干货" },
   { value: "personal", label: "个人 IP" }
 ];
+
+function parseImagePathLines(value: string) {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function mergeImagePathLines(currentValue: string, uploadedPaths: string[]) {
+  return Array.from(new Set([...parseImagePathLines(currentValue), ...uploadedPaths])).join("\n");
+}
+
+function getImageLabel(imagePath: string) {
+  const segments = imagePath.split(/[\\/]/);
+  return segments[segments.length - 1] || imagePath;
+}
 
 export default function App() {
   const [topic, setTopic] = useState("");
@@ -20,10 +36,13 @@ export default function App() {
   const [imagePaths, setImagePaths] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [preparingPublish, setPreparingPublish] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const preparingPublishRef = useRef(false);
   const draftVersionRef = useRef(0);
+  const selectedImagePaths = parseImagePathLines(imagePaths);
 
   function invalidateDraftVersion() {
     draftVersionRef.current += 1;
@@ -102,10 +121,7 @@ export default function App() {
       hashtags: hashtags.split(/\s+/).filter(Boolean),
       coverIdeas: generated.coverIdeas,
       factChecks: generated.factChecks,
-      imagePaths: imagePaths
-        .split("\n")
-        .map((value) => value.trim())
-        .filter(Boolean)
+      imagePaths: selectedImagePaths
     });
     invalidateDraftVersion();
     setSavedDraft(saved);
@@ -141,6 +157,27 @@ export default function App() {
     } finally {
       setPreparingPublish(false);
       preparingPublishRef.current = false;
+    }
+  }
+
+  async function handleImageSelection(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+
+    if (files.length === 0) {
+      return;
+    }
+
+    setUploadingImages(true);
+    markDraftDirty();
+    try {
+      const uploadedPaths = await uploadImages(files);
+      setImagePaths((currentValue) => mergeImagePathLines(currentValue, uploadedPaths));
+      setMessage(`已加入 ${uploadedPaths.length} 张图片`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "图片上传失败");
+    } finally {
+      setUploadingImages(false);
     }
   }
 
@@ -241,6 +278,25 @@ export default function App() {
                 />
 
                 <label htmlFor="image-paths">图片路径，一行一个</label>
+                <div className="image-upload-row">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={uploadingImages}
+                  >
+                    {uploadingImages ? "上传中" : "选择图片"}
+                  </button>
+                  <p className="helper-text">选中的图片会先缓存到本地，再用于自动填充创作中心。</p>
+                </div>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={handleImageSelection}
+                />
                 <textarea
                   id="image-paths"
                   value={imagePaths}
@@ -250,6 +306,16 @@ export default function App() {
                   }}
                   rows={4}
                 />
+                {selectedImagePaths.length > 0 && (
+                  <ul className="image-list" aria-label="已选图片">
+                    {selectedImagePaths.map((imagePath) => (
+                      <li key={imagePath} className="image-list-item">
+                        <span className="image-name">{getImageLabel(imagePath)}</span>
+                        <span className="image-path">{imagePath}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 <div className="insights">
                   <h3>封面建议</h3>

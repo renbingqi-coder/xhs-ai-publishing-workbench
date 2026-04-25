@@ -2,6 +2,7 @@ import {
   automationRunSchema,
   draftSchema,
   generatedNoteSchema,
+  imageUploadResponseSchema,
   type Draft,
   type AutomationRun,
   type GeneratedNote,
@@ -68,4 +69,16 @@ export async function preparePublish(draftId: string): Promise<AutomationRun> {
     method: "POST"
   });
   return parseJson(response, automationRunSchema);
+}
+
+export async function uploadImages(files: File[]): Promise<string[]> {
+  const body = new FormData();
+  files.forEach((file) => body.append("images", file));
+
+  const response = await fetch(apiUrl("/api/uploads/images"), {
+    method: "POST",
+    body
+  });
+  const parsed = await parseJson(response, imageUploadResponseSchema);
+  return parsed.imagePaths;
 }

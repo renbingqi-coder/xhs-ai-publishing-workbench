@@ -64,3 +64,8 @@ export const automationRunSchema = z.object({
   createdAt: nonEmptyString
 });
 export type AutomationRun = z.infer<typeof automationRunSchema>;
+
+export const imageUploadResponseSchema = z.object({
+  imagePaths: z.array(z.string().trim().min(1)).min(1)
+});
+export type ImageUploadResponse = z.infer<typeof imageUploadResponseSchema>;

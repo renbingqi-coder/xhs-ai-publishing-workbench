@@ -1,4 +1,4 @@
-import { generateDraft } from "../../src/client/api";
+import { generateDraft, uploadImages } from "../../src/client/api";
 
 describe("client API", () => {
   afterEach(() => {
@@ -26,6 +26,32 @@ describe("client API", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:4317/api/generate",
       expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("uploads selected images to the local upload endpoint", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          imagePaths: ["/tmp/uploads/cover-cat.png", "/tmp/uploads/detail-dog.png"]
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await uploadImages([
+      new File(["cat"], "cover-cat.png", { type: "image/png" }),
+      new File(["dog"], "detail-dog.png", { type: "image/png" })
+    ]);
+
+    expect(result).toEqual(["/tmp/uploads/cover-cat.png", "/tmp/uploads/detail-dog.png"]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:4317/api/uploads/images",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FormData)
+      })
     );
   });
 });

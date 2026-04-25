@@ -109,6 +109,16 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.secondary-button {
+  border-color: #cfd6e2;
+  background: #ffffff;
+  color: #1f2937;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
 .title-options {
   display: flex;
   flex-wrap: wrap;
@@ -145,6 +155,47 @@ button:disabled {
   margin: 6px 0 0;
   color: #0a6d27;
   font-weight: 600;
+}
+
+.image-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.helper-text {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+}
+
+.image-list {
+  list-style: none;
+  margin: -2px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.image-list-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #d8dde5;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.image-name {
+  font-weight: 600;
+  color: #111827;
+}
+
+.image-path {
+  color: #526071;
+  font-size: 13px;
+  word-break: break-all;
 }
 
 .empty {

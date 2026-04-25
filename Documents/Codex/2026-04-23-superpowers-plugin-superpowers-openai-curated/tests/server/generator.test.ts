@@ -109,6 +109,7 @@ describe("AI generator", () => {
     const config: AppConfig = {
       port: 4317,
       databasePath: "/tmp/test.db",
+      uploadsDir: "/tmp/uploads",
       browserProfileDir: "/tmp/profile",
       creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
       openaiApiKey: "",
