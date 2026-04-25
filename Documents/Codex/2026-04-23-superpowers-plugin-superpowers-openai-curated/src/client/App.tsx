@@ -82,42 +82,55 @@ export default function App() {
     }
 
     try {
-      const saved = await saveDraft({
-        topic,
-        template: generated.template,
-        selectedTitle,
-        titleOptions: generated.titleOptions,
-        body,
-        hashtags: hashtags.split(/\s+/).filter(Boolean),
-        coverIdeas: generated.coverIdeas,
-        factChecks: generated.factChecks,
-        imagePaths: imagePaths
-          .split("\n")
-          .map((value) => value.trim())
-          .filter(Boolean)
-      });
-      invalidateDraftVersion();
-      setSavedDraft(saved);
-      setMessage("草稿已保存");
+      await persistDraft({ showSavedMessage: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "保存失败");
     }
+  }
+
+  async function persistDraft(options: { showSavedMessage: boolean }) {
+    if (!generated) {
+      throw new Error("请先生成草稿");
+    }
+
+    const saved = await saveDraft({
+      topic,
+      template: generated.template,
+      selectedTitle,
+      titleOptions: generated.titleOptions,
+      body,
+      hashtags: hashtags.split(/\s+/).filter(Boolean),
+      coverIdeas: generated.coverIdeas,
+      factChecks: generated.factChecks,
+      imagePaths: imagePaths
+        .split("\n")
+        .map((value) => value.trim())
+        .filter(Boolean)
+    });
+    invalidateDraftVersion();
+    setSavedDraft(saved);
+    if (options.showSavedMessage) {
+      setMessage("草稿已保存");
+    }
+    return saved;
   }
 
   async function handlePreparePublish() {
     if (preparingPublishRef.current) {
       return;
     }
-    if (!savedDraft) {
-      setMessage("请先保存草稿");
+    if (!generated) {
+      setMessage("请先生成草稿");
       return;
     }
 
-    const requestDraftVersion = draftVersionRef.current;
     setPreparingPublish(true);
     preparingPublishRef.current = true;
+    let requestDraftVersion = draftVersionRef.current;
     try {
-      const run = await preparePublish(savedDraft.id);
+      const draftToPrepare = savedDraft ?? (await persistDraft({ showSavedMessage: false }));
+      requestDraftVersion = draftVersionRef.current;
+      const run = await preparePublish(draftToPrepare.id);
       if (requestDraftVersion === draftVersionRef.current) {
         setMessage(`已启动填充流程：${run.message}`);
       }
@@ -259,7 +272,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handlePreparePublish}
-                  disabled={!savedDraft || preparingPublish}
+                  disabled={!generated || preparingPublish}
                 >
                   打开创作中心并填充
                 </button>
