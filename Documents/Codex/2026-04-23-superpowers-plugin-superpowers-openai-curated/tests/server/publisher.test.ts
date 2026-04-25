@@ -122,6 +122,103 @@ describe("publisher", () => {
     await page.close();
   }, 15_000);
 
+  it("switches to the image tab before uploading image drafts", async () => {
+    const page = await context.newPage();
+    const imagePath = path.join(os.tmpdir(), "xhs-publisher-tab-switch-test-image.png");
+    fs.writeFileSync(imagePath, "fake-image");
+
+    await page.setContent(`
+      <html>
+        <body>
+          <button type="button" data-testid="video-tab">上传视频</button>
+          <button type="button" data-testid="image-tab">上传图文</button>
+          <input
+            aria-label="图片上传"
+            type="file"
+            accept="video/*"
+            data-testid="video-file"
+          />
+          <input
+            aria-label="图片上传"
+            type="file"
+            accept="image/*"
+            data-testid="image-file"
+            style="display:none"
+          />
+          <input aria-label="标题" data-testid="title-visible" style="display:none" />
+          <input aria-label="标签" data-testid="tags-visible" style="display:none" />
+          <textarea aria-label="正文" data-testid="body-visible" style="display:none"></textarea>
+          <script>
+            window.selectedTab = "video";
+            window.uploadTarget = "";
+            const videoInput = document.querySelector("[data-testid='video-file']");
+            const imageInput = document.querySelector("[data-testid='image-file']");
+            const titleInput = document.querySelector("[data-testid='title-visible']");
+            const tagsInput = document.querySelector("[data-testid='tags-visible']");
+            const bodyInput = document.querySelector("[data-testid='body-visible']");
+
+            function revealEditor() {
+              titleInput.style.display = "block";
+              tagsInput.style.display = "block";
+              bodyInput.style.display = "block";
+            }
+
+            document.querySelector("[data-testid='video-tab']").addEventListener("click", () => {
+              window.selectedTab = "video";
+              videoInput.style.display = "block";
+              imageInput.style.display = "none";
+            });
+
+            document.querySelector("[data-testid='image-tab']").addEventListener("click", () => {
+              window.selectedTab = "image";
+              videoInput.style.display = "none";
+              imageInput.style.display = "block";
+            });
+
+            videoInput.addEventListener("change", () => {
+              window.uploadTarget = "video";
+              revealEditor();
+            });
+
+            imageInput.addEventListener("change", () => {
+              window.uploadTarget = "image";
+              revealEditor();
+            });
+          </script>
+        </body>
+      </html>
+    `);
+
+    await fillCreatorPage(page, {
+      id: "draft_image_tab",
+      topic: "五一去上海旅游",
+      template: "auto",
+      selectedTitle: "上海三天两夜不踩雷",
+      titleOptions: ["上海三天两夜不踩雷", "标题2", "标题3", "标题4", "标题5"],
+      body: "正文内容",
+      hashtags: ["上海", "五一攻略"],
+      coverIdeas: ["封面建议"],
+      factChecks: ["确认门票"],
+      imagePaths: [imagePath],
+      status: "ready",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+
+    await expect(page.evaluate(() => (window as { selectedTab?: string }).selectedTab)).resolves.toBe(
+      "image"
+    );
+    await expect(page.evaluate(() => (window as { uploadTarget?: string }).uploadTarget)).resolves.toBe(
+      "image"
+    );
+    await expect(page.locator("[data-testid='title-visible']").inputValue()).resolves.toBe(
+      "上海三天两夜不踩雷"
+    );
+
+    fs.unlinkSync(imagePath);
+    await page.close();
+  }, 15_000);
+
   it("switches to long-form mode when no images are provided", async () => {
     const page = await context.newPage();
     await page.setContent(`

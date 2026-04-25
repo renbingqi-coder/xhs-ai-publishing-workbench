@@ -1,4 +1,11 @@
 export const creatorSelectors = {
+  imageMode: [
+    ".creator-tab:has-text('上传图文')",
+    "[class*='creator-tab']:has-text('上传图文')",
+    "button:has-text('上传图文')",
+    "[role='tab']:has-text('上传图文')",
+    "text=上传图文"
+  ],
   longFormMode: [
     ".creator-tab:has-text('写长文')",
     "[class*='creator-tab']:has-text('写长文')",

@@ -38,6 +38,44 @@ async function firstExisting(page: Page, selectors: string[]) {
   throw new Error(`Creator control not found: ${selectors.join(", ")}`);
 }
 
+async function firstPreferredFileInput(page: Page, selectors: string[]) {
+  let visibleImageInput: ReturnType<Page["locator"]> | null = null;
+  let imageInput: ReturnType<Page["locator"]> | null = null;
+  let visibleInput: ReturnType<Page["locator"]> | null = null;
+  let fallbackInput: ReturnType<Page["locator"]> | null = null;
+
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let i = 0; i < count; i++) {
+      const candidate = locator.nth(i);
+      const accept = (await candidate.getAttribute("accept"))?.toLowerCase() ?? "";
+      const visible = await candidate.isVisible();
+      const acceptsImage = accept.includes("image");
+
+      if (!fallbackInput) {
+        fallbackInput = candidate;
+      }
+      if (visible && !visibleInput) {
+        visibleInput = candidate;
+      }
+      if (acceptsImage && !imageInput) {
+        imageInput = candidate;
+      }
+      if (acceptsImage && visible) {
+        visibleImageInput = candidate;
+        break;
+      }
+    }
+
+    if (visibleImageInput) {
+      break;
+    }
+  }
+
+  return visibleImageInput ?? imageInput ?? visibleInput ?? fallbackInput ?? firstExisting(page, selectors);
+}
+
 async function hasVisible(page: Page, selectors: string[]) {
   for (const selector of selectors) {
     const locator = page.locator(selector);
@@ -79,7 +117,13 @@ async function ensureEditorReady(page: Page, draft: Draft) {
     if (missing.length > 0) {
       throw new Error(`Image file not found: ${missing.join(", ")}`);
     }
-    const fileInput = await firstExisting(page, creatorSelectors.fileInput);
+
+    if (await hasVisible(page, creatorSelectors.imageMode)) {
+      const imageTab = await firstVisible(page, creatorSelectors.imageMode);
+      await imageTab.click({ force: true });
+    }
+
+    const fileInput = await firstPreferredFileInput(page, creatorSelectors.fileInput);
     await fileInput.setInputFiles(draft.imagePaths);
     await waitForEditor(page);
     return;
