@@ -49,3 +49,23 @@ ${input.topic}
 }
 `.trim();
 }
+
+export function buildRepairPrompt(raw: string, template: NoteTemplate) {
+  return `
+你上一次返回的内容没有满足系统要求。请把下面内容修正为合法 JSON。
+
+要求：
+- 只返回 JSON，不要返回 Markdown，不要解释。
+- titleOptions 必须是恰好 5 个非空标题。
+- body 必须是非空字符串。
+- hashtags 必须是 1-20 个非空标签，不带 #。
+- coverIdeas 必须是 1-5 个非空建议。
+- factChecks 必须是 1-12 个非空提醒。
+- template 必须是 "${template}"。
+
+待修复内容：
+<<BROKEN_JSON_START>>
+${raw}
+<<BROKEN_JSON_END>>
+`.trim();
+}

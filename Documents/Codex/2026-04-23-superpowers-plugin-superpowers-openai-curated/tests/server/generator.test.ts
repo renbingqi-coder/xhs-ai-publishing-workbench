@@ -72,6 +72,38 @@ describe("AI generator", () => {
     expect(client.createCompletion).not.toHaveBeenCalled();
   });
 
+  it("repairs a structured response once when the first draft violates the schema", async () => {
+    const client = {
+      createCompletion: vi
+        .fn()
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            titleOptions: ["标题1", "标题2", "标题3"],
+            body: "正文内容",
+            hashtags: ["上海", "五一"],
+            coverIdeas: ["外滩城市步行场景"],
+            factChecks: ["确认门票和营业时间"],
+            template: "auto"
+          })
+        )
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+            body: "正文内容",
+            hashtags: ["上海", "五一"],
+            coverIdeas: ["外滩城市步行场景"],
+            factChecks: ["确认门票和营业时间"],
+            template: "auto"
+          })
+        )
+    };
+
+    const note = await generateNote({ topic: "五一去上海旅游", template: "auto" }, client);
+
+    expect(note.titleOptions).toHaveLength(5);
+    expect(client.createCompletion).toHaveBeenCalledTimes(2);
+  });
+
   it("explains that local service cannot reuse the current Codex session key", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const config: AppConfig = {

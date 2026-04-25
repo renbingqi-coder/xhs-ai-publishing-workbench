@@ -7,9 +7,9 @@ import {
 } from "../../shared/schemas";
 import { z } from "zod";
 import type { AppConfig } from "../config";
-import { buildPrompt } from "./prompt";
+import { buildPrompt, buildRepairPrompt } from "./prompt";
 
-export { buildPrompt };
+export { buildPrompt, buildRepairPrompt };
 
 export type GenerateNoteInput = {
   topic: string;
@@ -65,14 +65,7 @@ function parseModelJson(raw: string): unknown {
   }
 }
 
-export async function generateNote(
-  input: GenerateNoteInput,
-  client: CompletionClient
-): Promise<GeneratedNote> {
-  const normalizedInput = generateNoteInputSchema.parse(input);
-  const { topic, template } = normalizedInput;
-  const prompt = buildPrompt({ topic, template });
-  const raw = await client.createCompletion(prompt);
+function parseGeneratedNote(raw: string, template: NoteTemplate): GeneratedNote {
   const parsed = parseModelJson(raw);
   const note = generatedNoteSchema.parse(parsed);
 
@@ -81,4 +74,41 @@ export async function generateNote(
   }
 
   return note;
+}
+
+function shouldRepairResponse(raw: string, error: unknown) {
+  if (!raw || !raw.trim()) {
+    return false;
+  }
+
+  if (error instanceof z.ZodError) {
+    return true;
+  }
+
+  if (error instanceof Error) {
+    return error.message === "AI response was not valid JSON" || error.message === "AI response template did not match requested template";
+  }
+
+  return false;
+}
+
+export async function generateNote(
+  input: GenerateNoteInput,
+  client: CompletionClient
+): Promise<GeneratedNote> {
+  const normalizedInput = generateNoteInputSchema.parse(input);
+  const { topic, template } = normalizedInput;
+  const prompt = buildPrompt({ topic, template });
+  const raw = await client.createCompletion(prompt);
+
+  try {
+    return parseGeneratedNote(raw, template);
+  } catch (error) {
+    if (!shouldRepairResponse(raw, error)) {
+      throw error;
+    }
+  }
+
+  const repairedRaw = await client.createCompletion(buildRepairPrompt(raw, template));
+  return parseGeneratedNote(repairedRaw, template);
 }
