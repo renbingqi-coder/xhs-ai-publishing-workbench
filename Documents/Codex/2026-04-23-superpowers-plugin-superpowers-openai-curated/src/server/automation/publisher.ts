@@ -69,16 +69,11 @@ function formatTags(tags: string[]) {
   return tags.map((tag) => `#${tag.replace(/^#+/, "").trim()}`).join(" ");
 }
 
-export async function fillCreatorPage(page: Page, draft: Draft) {
-  const title = await firstVisible(page, creatorSelectors.title);
-  await title.fill(draft.selectedTitle);
+async function waitForEditor(page: Page) {
+  await waitForAnySelector(page, [...creatorSelectors.title, ...creatorSelectors.body], 30_000);
+}
 
-  const body = await firstVisible(page, creatorSelectors.body);
-  await body.fill(draft.body);
-
-  const tags = await firstVisible(page, creatorSelectors.tags);
-  await tags.fill(formatTags(draft.hashtags));
-
+async function ensureEditorReady(page: Page, draft: Draft) {
   if (draft.imagePaths.length > 0) {
     const missing = draft.imagePaths.filter((imagePath) => !fs.existsSync(imagePath));
     if (missing.length > 0) {
@@ -86,6 +81,36 @@ export async function fillCreatorPage(page: Page, draft: Draft) {
     }
     const fileInput = await firstExisting(page, creatorSelectors.fileInput);
     await fileInput.setInputFiles(draft.imagePaths);
+    await waitForEditor(page);
+    return;
+  }
+
+  if (await hasVisible(page, [...creatorSelectors.title, ...creatorSelectors.body])) {
+    return;
+  }
+
+  const longFormTab = await firstVisible(page, creatorSelectors.longFormMode);
+  await longFormTab.click({ force: true });
+  if (!(await hasVisible(page, [...creatorSelectors.title, ...creatorSelectors.body])) &&
+    (await hasVisible(page, creatorSelectors.longFormCreate))) {
+    const createButton = await firstVisible(page, creatorSelectors.longFormCreate);
+    await createButton.click({ force: true });
+  }
+  await waitForEditor(page);
+}
+
+export async function fillCreatorPage(page: Page, draft: Draft) {
+  await ensureEditorReady(page, draft);
+
+  const title = await firstVisible(page, creatorSelectors.title);
+  await title.fill(draft.selectedTitle);
+
+  const body = await firstVisible(page, creatorSelectors.body);
+  await body.fill(draft.body);
+
+  if (await hasVisible(page, creatorSelectors.tags)) {
+    const tags = await firstVisible(page, creatorSelectors.tags);
+    await tags.fill(formatTags(draft.hashtags));
   }
 }
 
@@ -137,7 +162,12 @@ export async function preparePublish(
 
     await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
     repo.createAutomationRun(draft.id, "waiting_login", "If login is required, complete it in the browser");
-    await waitForAnySelector(page, [...creatorSelectors.title, ...creatorSelectors.body]);
+    await waitForAnySelector(page, [
+      ...creatorSelectors.title,
+      ...creatorSelectors.body,
+      ...creatorSelectors.fileInput,
+      ...creatorSelectors.longFormMode
+    ]);
     await fillCreatorPage(page, draft);
     repo.setDraftStatus(draft.id, "filled");
     return repo.createAutomationRun(draft.id, "filled", "Draft filled. Review the page before publishing.");

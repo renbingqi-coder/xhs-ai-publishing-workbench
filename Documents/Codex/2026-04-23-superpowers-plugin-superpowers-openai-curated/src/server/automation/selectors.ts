@@ -1,4 +1,16 @@
 export const creatorSelectors = {
+  longFormMode: [
+    ".creator-tab:has-text('写长文')",
+    "[class*='creator-tab']:has-text('写长文')",
+    "button:has-text('写长文')",
+    "[role='tab']:has-text('写长文')",
+    "text=写长文"
+  ],
+  longFormCreate: [
+    "button:has-text('新的创作')",
+    "[role='button']:has-text('新的创作')",
+    "text=新的创作"
+  ],
   title: [
     "input[aria-label='标题']",
     "textarea[aria-label='标题']",
