@@ -12,15 +12,39 @@ let publisherContextPromise: Promise<BrowserContext> | null = null;
 let publisherContext: BrowserContext | null = null;
 
 async function firstVisible(page: Page, selectors: string[]) {
+  const viewport = page.viewportSize();
+  let fallback: ReturnType<Page["locator"]> | null = null;
+
   for (const selector of selectors) {
     const locator = page.locator(selector);
     const count = await locator.count();
     for (let i = 0; i < count; i++) {
       const candidate = locator.nth(i);
       if (await candidate.isVisible()) {
-        return candidate;
+        fallback ??= candidate;
+
+        const box = await candidate.boundingBox();
+        if (!viewport || !box) {
+          return candidate;
+        }
+
+        const intersectsViewport =
+          box.width > 0 &&
+          box.height > 0 &&
+          box.x + box.width > 0 &&
+          box.y + box.height > 0 &&
+          box.x < viewport.width &&
+          box.y < viewport.height;
+
+        if (intersectsViewport) {
+          return candidate;
+        }
       }
     }
+  }
+
+  if (fallback) {
+    return fallback;
   }
 
   throw new Error(`Creator control not found: ${selectors.join(", ")}`);
@@ -105,6 +129,29 @@ async function waitForAnySelector(page: Page, selectors: string[], timeout = 300
 
 function formatTags(tags: string[]) {
   return tags.map((tag) => `#${tag.replace(/^#+/, "").trim()}`).join(" ");
+}
+
+async function captureFailureArtifacts(page: Page | null, draftId: string, config: AppConfig) {
+  if (!page || page.isClosed()) {
+    return null;
+  }
+
+  try {
+    fs.mkdirSync(config.debugDir, { recursive: true });
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const baseName = `${timestamp}-${draftId}`;
+    const screenshotPath = path.join(config.debugDir, `${baseName}.png`);
+    const textPath = path.join(config.debugDir, `${baseName}.txt`);
+    const url = page.url();
+    const text = await page.locator("body").innerText().catch(() => "innerText unavailable");
+
+    await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+    fs.writeFileSync(textPath, `URL: ${url}\n\n${text}`);
+
+    return { screenshotPath, textPath, url };
+  } catch {
+    return null;
+  }
 }
 
 async function waitForEditor(page: Page) {
@@ -217,7 +264,14 @@ export async function preparePublish(
     return repo.createAutomationRun(draft.id, "filled", "Draft filled. Review the page before publishing.");
   } catch (error) {
     repo.setDraftStatus(draft.id, "failed");
-    const message = error instanceof Error ? error.message : "Publisher failed";
+    const page = publisherContext && !publisherContext.isClosed()
+      ? publisherContext.pages().at(-1) ?? null
+      : null;
+    const debugArtifacts = await captureFailureArtifacts(page, draft.id, config);
+    const baseMessage = error instanceof Error ? error.message : "Publisher failed";
+    const message = debugArtifacts
+      ? `${baseMessage} | url=${debugArtifacts.url} | debug=${debugArtifacts.textPath}`
+      : baseMessage;
     repo.createAutomationRun(draft.id, "failed", message);
     throw error;
   }

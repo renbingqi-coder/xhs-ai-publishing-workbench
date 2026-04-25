@@ -110,6 +110,7 @@ describe("AI generator", () => {
       port: 4317,
       databasePath: "/tmp/test.db",
       uploadsDir: "/tmp/uploads",
+      debugDir: "/tmp/debug",
       browserProfileDir: "/tmp/profile",
       creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
       openaiApiKey: "",

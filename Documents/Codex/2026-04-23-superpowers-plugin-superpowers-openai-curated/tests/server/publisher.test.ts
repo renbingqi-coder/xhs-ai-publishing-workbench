@@ -219,6 +219,92 @@ describe("publisher", () => {
     await page.close();
   }, 15_000);
 
+  it("prefers an in-viewport image tab when offscreen clones are also visible", async () => {
+    const page = await context.newPage();
+    const imagePath = path.join(os.tmpdir(), "xhs-publisher-in-viewport-image-tab-test.jpg");
+    fs.writeFileSync(imagePath, "fake-image");
+
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.setContent(`
+      <html>
+        <body style="margin:0">
+          <div
+            class="creator-tab"
+            data-testid="image-tab-offscreen"
+            style="position:absolute; left:-2000px; top:0; width:120px; height:40px;"
+          >
+            上传图文
+          </div>
+          <div
+            class="creator-tab"
+            data-testid="image-tab-visible"
+            style="width:120px; height:40px; margin:32px;"
+          >
+            上传图文
+          </div>
+          <input
+            aria-label="图片上传"
+            type="file"
+            accept="image/*"
+            data-testid="image-file"
+            style="display:none"
+          />
+          <input aria-label="标题" data-testid="title-visible" style="display:none" />
+          <input aria-label="标签" data-testid="tags-visible" style="display:none" />
+          <textarea aria-label="正文" data-testid="body-visible" style="display:none"></textarea>
+          <script>
+            window.clickedTab = "";
+            const imageInput = document.querySelector("[data-testid='image-file']");
+            const titleInput = document.querySelector("[data-testid='title-visible']");
+            const tagsInput = document.querySelector("[data-testid='tags-visible']");
+            const bodyInput = document.querySelector("[data-testid='body-visible']");
+
+            function revealEditor() {
+              titleInput.style.display = "block";
+              tagsInput.style.display = "block";
+              bodyInput.style.display = "block";
+            }
+
+            document.querySelector("[data-testid='image-tab-offscreen']").addEventListener("click", () => {
+              window.clickedTab = "offscreen";
+              imageInput.style.display = "block";
+            });
+
+            document.querySelector("[data-testid='image-tab-visible']").addEventListener("click", () => {
+              window.clickedTab = "visible";
+              imageInput.style.display = "block";
+            });
+
+            imageInput.addEventListener("change", revealEditor);
+          </script>
+        </body>
+      </html>
+    `);
+
+    await fillCreatorPage(page, {
+      id: "draft_image_tab_viewport",
+      topic: "五一南京出行计划",
+      template: "auto",
+      selectedTitle: "五一南京特种兵攻略！3天2夜不踩雷路线",
+      titleOptions: ["五一南京特种兵攻略！3天2夜不踩雷路线", "标题2", "标题3", "标题4", "标题5"],
+      body: "正文内容",
+      hashtags: ["南京旅游", "五一出行"],
+      coverIdeas: ["封面建议"],
+      factChecks: ["确认景点开放时间"],
+      imagePaths: [imagePath],
+      status: "ready",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+
+    await expect(page.evaluate(() => (window as { clickedTab?: string }).clickedTab)).resolves.toBe(
+      "visible"
+    );
+
+    fs.unlinkSync(imagePath);
+    await page.close();
+  }, 15_000);
+
   it("switches to long-form mode when no images are provided", async () => {
     const page = await context.newPage();
     await page.setContent(`
