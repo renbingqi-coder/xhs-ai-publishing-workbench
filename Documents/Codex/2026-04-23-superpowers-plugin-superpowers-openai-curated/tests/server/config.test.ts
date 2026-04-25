@@ -23,5 +23,7 @@ describe("getConfig", () => {
     expect(config.port).toBe(4317);
     expect(config.databasePath.endsWith("/data/workbench.sqlite")).toBe(true);
     expect(config.browserProfileDir.endsWith("/data/browser-profile")).toBe(true);
+    expect(config.openaiBaseUrl).toBe("https://api.deepseek.com/v1");
+    expect(config.openaiModel).toBe("deepseek-chat");
   });
 });

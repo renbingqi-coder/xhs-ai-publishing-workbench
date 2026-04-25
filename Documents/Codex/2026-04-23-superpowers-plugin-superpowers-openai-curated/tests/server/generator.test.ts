@@ -80,8 +80,8 @@ describe("AI generator", () => {
       browserProfileDir: "/tmp/profile",
       creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
       openaiApiKey: "",
-      openaiBaseUrl: "https://api.openai.com/v1",
-      openaiModel: "gpt-4.1-mini"
+      openaiBaseUrl: "https://api.deepseek.com/v1",
+      openaiModel: "deepseek-chat"
     };
 
     const client = createOpenAICompletionClient(config);

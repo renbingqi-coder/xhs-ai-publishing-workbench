@@ -23,7 +23,7 @@ export function getConfig(env = process.env): AppConfig {
     browserProfileDir: path.resolve(env.BROWSER_PROFILE_DIR ?? "./data/browser-profile"),
     creatorUrl: env.XHS_CREATOR_URL ?? "https://creator.xiaohongshu.com/publish/publish",
     openaiApiKey: env.OPENAI_API_KEY ?? "",
-    openaiBaseUrl: env.OPENAI_BASE_URL ?? "https://api.openai.com/v1",
-    openaiModel: env.OPENAI_MODEL ?? "gpt-4.1-mini"
+    openaiBaseUrl: env.OPENAI_BASE_URL ?? "https://api.deepseek.com/v1",
+    openaiModel: env.OPENAI_MODEL ?? "deepseek-chat"
   };
 }

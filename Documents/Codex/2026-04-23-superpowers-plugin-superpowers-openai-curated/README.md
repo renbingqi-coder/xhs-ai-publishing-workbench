@@ -17,7 +17,12 @@
    cp .env.example .env
    ```
 
-   填写 `OPENAI_API_KEY`，必要时调整 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `VITE_API_BASE_URL`。默认后端地址是 `http://127.0.0.1:4317`。当前 Codex/ChatGPT 会话的隐藏凭证不会暴露给本地 Web 服务，不能直接当作 `OPENAI_API_KEY` 使用。
+   默认已经按 DeepSeek 配好：
+
+   - `OPENAI_BASE_URL=https://api.deepseek.com/v1`
+   - `OPENAI_MODEL=deepseek-chat`
+
+   只需要把你的 DeepSeek API key 填进 `OPENAI_API_KEY`。这里继续沿用 `OPENAI_*` 环境变量名，是因为后端使用的是 OpenAI-compatible SDK 接口，不限制具体 provider。默认后端地址是 `http://127.0.0.1:4317`。当前 Codex/ChatGPT 会话的隐藏凭证不会暴露给本地 Web 服务，不能直接当作 `OPENAI_API_KEY` 使用。
 
 3. 启动：
 
