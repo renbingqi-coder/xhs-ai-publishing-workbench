@@ -26,8 +26,8 @@ const matrixScheduler = createMatrixScheduler({
 const app = createApp({
   repo,
   generator: (input) => generateNote(input, completionClient),
-  preparePublish: (draftId) => preparePublish(draftId, repo, config),
-  publishDraft: (draftId) => publishDraft(draftId, repo, config),
+  preparePublish: (draftId, profileKey) => preparePublish(draftId, repo, config, profileKey),
+  publishDraft: (draftId, profileKey) => publishDraft(draftId, repo, config, profileKey),
   createMatrixJob: (input) => matrixService.createJob(input),
   listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
   listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,

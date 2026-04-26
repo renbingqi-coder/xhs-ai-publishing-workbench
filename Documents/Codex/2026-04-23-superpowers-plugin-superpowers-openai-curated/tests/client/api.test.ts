@@ -4,6 +4,8 @@ import {
   createMatrixJob,
   generateDraft,
   openAccountLogin,
+  preparePublish,
+  publishDraft,
   rebindAccountLogin,
   uploadImages
 } from "../../src/client/api";
@@ -219,6 +221,54 @@ describe("client API", () => {
       3,
       "http://127.0.0.1:4318/api/accounts/acc_1/rebind-login",
       expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("sends the selected account when preparing or publishing a single draft", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const body =
+        url.endsWith("/prepare-publish")
+          ? {
+              id: "run_prepare",
+              draftId: "draft_1",
+              status: "started",
+              message: "Opening creator center",
+              createdAt: new Date().toISOString()
+            }
+          : {
+              id: "run_publish",
+              draftId: "draft_1",
+              status: "published",
+              message: "发布成功",
+              createdAt: new Date().toISOString()
+            };
+      return new Response(JSON.stringify(body), {
+        status: 202,
+        headers: { "Content-Type": "application/json" }
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await preparePublish("draft_1", "acc_1");
+    await publishDraft("draft_1", "acc_1");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:4318/api/drafts/draft_1/prepare-publish",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: "acc_1" })
+      })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:4318/api/drafts/draft_1/publish",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: "acc_1" })
+      })
     );
   });
 });

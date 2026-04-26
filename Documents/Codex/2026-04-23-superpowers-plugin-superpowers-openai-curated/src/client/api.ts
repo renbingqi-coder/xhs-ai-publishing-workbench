@@ -1,6 +1,7 @@
 import {
   accountDetailSchema,
   automationRunSchema,
+  draftPublishAccountSchema,
   matrixJobCreationResultSchema,
   matrixJobSchema,
   matrixJobItemSummarySchema,
@@ -75,16 +76,20 @@ export async function saveDraft(input: UpsertDraftInput): Promise<Draft> {
   return parseJson(response, draftSchema);
 }
 
-export async function preparePublish(draftId: string): Promise<AutomationRun> {
+export async function preparePublish(draftId: string, accountId: string): Promise<AutomationRun> {
   const response = await fetch(apiUrl(`/api/drafts/${draftId}/prepare-publish`), {
-    method: "POST"
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draftPublishAccountSchema.parse({ accountId }))
   });
   return parseJson(response, automationRunSchema);
 }
 
-export async function publishDraft(draftId: string): Promise<AutomationRun> {
+export async function publishDraft(draftId: string, accountId: string): Promise<AutomationRun> {
   const response = await fetch(apiUrl(`/api/drafts/${draftId}/publish`), {
-    method: "POST"
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draftPublishAccountSchema.parse({ accountId }))
   });
   return parseJson(response, automationRunSchema);
 }

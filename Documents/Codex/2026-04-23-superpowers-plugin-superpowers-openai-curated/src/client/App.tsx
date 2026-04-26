@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type {
   AccountDetail,
   AccountProfileCheck,
@@ -87,6 +87,36 @@ function describeLatestCheck(check: AccountProfileCheck | null) {
   return "待确认";
 }
 
+function describeSinglePublishAccount(
+  account: AccountDetail | null,
+  accountsLoaded: boolean,
+  accountsCount: number
+) {
+  if (!accountsLoaded) {
+    return "正在加载账号池...";
+  }
+
+  if (accountsCount === 0) {
+    return "先去账号池绑定一个发布账号。";
+  }
+
+  if (!account) {
+    return "从账号池中选择一个账号后，才能保存和发布这条内容。";
+  }
+
+  if (account.status === "paused") {
+    return "这个账号当前已暂停，请先恢复后再发布。";
+  }
+
+  if (account.status === "login_expired") {
+    return "这个账号登录已失效，请先在账号池重新绑定登录态。";
+  }
+
+  return account.latestCheck?.message
+    ? `当前账号：${account.name}（${account.profileKey}）。${account.latestCheck.message}`
+    : `当前账号：${account.name}（${account.profileKey}）。`;
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>("single");
 
@@ -103,6 +133,7 @@ export default function App() {
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [preparingPublish, setPreparingPublish] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [selectedSingleAccountId, setSelectedSingleAccountId] = useState("");
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const preparingPublishRef = useRef(false);
   const publishingRef = useRef(false);
@@ -144,6 +175,13 @@ export default function App() {
   const [matrixImagePaths, setMatrixImagePaths] = useState("");
   const [windowStart, setWindowStart] = useState(toDateTimeLocalValue(new Date()));
   const [windowEnd, setWindowEnd] = useState(toDateTimeLocalValue(new Date(Date.now() + 3 * 60 * 60 * 1000)));
+  const selectedSingleAccount = accounts.find((account) => account.id === selectedSingleAccountId) ?? null;
+  const singlePublishReady = selectedSingleAccount?.status === "active";
+  const singlePublishAccountHelper = describeSinglePublishAccount(
+    selectedSingleAccount,
+    accountsLoaded,
+    accounts.length
+  );
 
   function invalidateDraftVersion() {
     draftVersionRef.current += 1;
@@ -169,6 +207,58 @@ export default function App() {
     setImagePaths("");
     setSavedDraft(null);
     invalidateDraftVersion();
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const result = await listAccounts();
+        if (cancelled) {
+          return;
+        }
+        setAccounts(result);
+        setAccountsLoaded(true);
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(error instanceof Error ? error.message : "账号池加载失败");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSingleAccountId) {
+      return;
+    }
+
+    if (!accounts.some((account) => account.id === selectedSingleAccountId)) {
+      setSelectedSingleAccountId("");
+    }
+  }, [accounts, selectedSingleAccountId]);
+
+  function requireSinglePublishAccount() {
+    if (!selectedSingleAccount) {
+      setMessage("请先从账号池选择发布账号");
+      return null;
+    }
+
+    if (selectedSingleAccount.status === "paused") {
+      setMessage("所选账号已暂停，请先恢复后再发布");
+      return null;
+    }
+
+    if (selectedSingleAccount.status === "login_expired") {
+      setMessage("所选账号登录已失效，请先重新绑定登录态");
+      return null;
+    }
+
+    return selectedSingleAccount;
   }
 
   async function handleGenerate() {
@@ -200,6 +290,10 @@ export default function App() {
   async function handleSave() {
     if (!generated) {
       setMessage("请先生成草稿");
+      return;
+    }
+
+    if (!requireSinglePublishAccount()) {
       return;
     }
 
@@ -243,13 +337,18 @@ export default function App() {
       return;
     }
 
+    const account = requireSinglePublishAccount();
+    if (!account) {
+      return;
+    }
+
     setPreparingPublish(true);
     preparingPublishRef.current = true;
     let requestDraftVersion = draftVersionRef.current;
     try {
       const draftToPrepare = savedDraft ?? (await persistDraft({ showSavedMessage: false }));
       requestDraftVersion = draftVersionRef.current;
-      const run = await preparePublish(draftToPrepare.id);
+      const run = await preparePublish(draftToPrepare.id, account.id);
       if (requestDraftVersion === draftVersionRef.current) {
         setMessage(`已启动填充流程：${run.message}`);
       }
@@ -272,13 +371,18 @@ export default function App() {
       return;
     }
 
+    const account = requireSinglePublishAccount();
+    if (!account) {
+      return;
+    }
+
     setPublishing(true);
     publishingRef.current = true;
     let requestDraftVersion = draftVersionRef.current;
     try {
       const draftToPublish = savedDraft ?? (await persistDraft({ showSavedMessage: false }));
       requestDraftVersion = draftVersionRef.current;
-      const run = await publishDraft(draftToPublish.id);
+      const run = await publishDraft(draftToPublish.id, account.id);
       if (requestDraftVersion === draftVersionRef.current) {
         setMessage(`自动发布完成：${run.message}`);
       }
@@ -520,6 +624,31 @@ export default function App() {
           ))}
         </select>
 
+        <label htmlFor="single-account">发布账号</label>
+        <select
+          id="single-account"
+          value={selectedSingleAccountId}
+          onChange={(event) => {
+            setSelectedSingleAccountId(event.target.value);
+            setMessage((currentMessage) =>
+              currentMessage === "请先从账号池选择发布账号" ||
+              currentMessage === "所选账号已暂停，请先恢复后再发布" ||
+              currentMessage === "所选账号登录已失效，请先重新绑定登录态"
+                ? ""
+                : currentMessage
+            );
+          }}
+          disabled={!accountsLoaded && accounts.length === 0}
+        >
+          <option value="">{accountsLoaded ? "请选择账号" : "加载账号中..."}</option>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </select>
+        <p className="helper-text">{singlePublishAccountHelper}</p>
+
         <button type="button" onClick={handleGenerate} disabled={loading || !topic.trim()}>
           {loading ? "生成中" : "生成草稿"}
         </button>
@@ -631,20 +760,20 @@ export default function App() {
               </ul>
             </div>
 
-            <button type="button" onClick={handleSave}>
+            <button type="button" onClick={handleSave} disabled={!singlePublishReady}>
               保存草稿
             </button>
             <button
               type="button"
               onClick={handlePreparePublish}
-              disabled={!generated || preparingPublish || publishing}
+              disabled={!generated || preparingPublish || publishing || !singlePublishReady}
             >
               打开创作中心并填充
             </button>
             <button
               type="button"
               onClick={handlePublish}
-              disabled={!generated || preparingPublish || publishing}
+              disabled={!generated || preparingPublish || publishing || !singlePublishReady}
             >
               {publishing ? "发布中" : "准备并发布"}
             </button>

@@ -4,6 +4,7 @@ import {
   accountStatusSchema,
   automationRunStatusSchema,
   createMatrixJobSchema,
+  draftPublishAccountSchema,
   draftStatusSchema,
   generatedNoteSchema,
   matrixJobStatusSchema,
@@ -176,5 +177,13 @@ describe("shared schemas", () => {
 
     expect(parsed.profileKey).toBe("shop-a");
     expect(parsed.publishMode).toBe("review");
+  });
+
+  it("parses single-draft publish account requests", () => {
+    const parsed = draftPublishAccountSchema.parse({
+      accountId: "acc-1"
+    });
+
+    expect(parsed.accountId).toBe("acc-1");
   });
 });

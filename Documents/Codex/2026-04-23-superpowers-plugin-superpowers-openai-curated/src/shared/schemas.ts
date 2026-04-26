@@ -77,6 +77,11 @@ export const automationRunSchema = z.object({
 });
 export type AutomationRun = z.infer<typeof automationRunSchema>;
 
+export const draftPublishAccountSchema = z.object({
+  accountId: nonEmptyString
+});
+export type DraftPublishAccountInput = z.infer<typeof draftPublishAccountSchema>;
+
 export const imageUploadResponseSchema = z.object({
   imagePaths: z.array(z.string().trim().min(1)).min(1)
 });

@@ -9,6 +9,8 @@ function makeApp() {
   const db = new Database(":memory:");
   migrate(db);
   const repo = createDraftRepository(db);
+  const prepareCalls: Array<{ draftId: string; profileKey?: string }> = [];
+  const publishCalls: Array<{ draftId: string; profileKey?: string }> = [];
   const matrixService = createMatrixService(repo, {
     createCompletion: async () =>
       JSON.stringify({
@@ -43,10 +45,14 @@ function makeApp() {
       factChecks: ["确认价格"],
       template: "auto"
     }),
-    preparePublish: async (draftId: string) =>
-      repo.createAutomationRun(draftId, "started", "Opening creator center"),
-    publishDraft: async (draftId: string) =>
-      repo.createAutomationRun(draftId, "published", "发布成功"),
+    preparePublish: async (draftId: string, profileKey?: string) => {
+      prepareCalls.push({ draftId, profileKey });
+      return repo.createAutomationRun(draftId, "started", "Opening creator center");
+    },
+    publishDraft: async (draftId: string, profileKey?: string) => {
+      publishCalls.push({ draftId, profileKey });
+      return repo.createAutomationRun(draftId, "published", "发布成功");
+    },
     createMatrixJob: async (input) => matrixService.createJob(input),
     listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
     listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,
@@ -68,7 +74,7 @@ function makeApp() {
     },
     uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
   });
-  return { app, repo };
+  return { app, repo, prepareCalls, publishCalls };
 }
 
 describe("API", () => {
@@ -117,7 +123,26 @@ describe("API", () => {
   });
 
   it("starts prepare publish for an existing draft", async () => {
-    const { app } = makeApp();
+    const { app, prepareCalls } = makeApp();
+    const account = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
     const created = await request(app)
       .post("/api/drafts")
       .send({
@@ -135,13 +160,34 @@ describe("API", () => {
 
     const run = await request(app)
       .post(`/api/drafts/${created.body.id}/prepare-publish`)
+      .send({ accountId: account.body.id })
       .expect(202);
 
     expect(run.body.status).toBe("started");
+    expect(prepareCalls).toEqual([{ draftId: created.body.id, profileKey: "shop-a" }]);
   });
 
   it("publishes an existing draft", async () => {
-    const { app } = makeApp();
+    const { app, publishCalls } = makeApp();
+    const account = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
     const created = await request(app)
       .post("/api/drafts")
       .send({
@@ -159,10 +205,74 @@ describe("API", () => {
 
     const run = await request(app)
       .post(`/api/drafts/${created.body.id}/publish`)
+      .send({ accountId: account.body.id })
       .expect(202);
 
     expect(run.body.status).toBe("published");
     expect(run.body.message).toBe("发布成功");
+    expect(publishCalls).toEqual([{ draftId: created.body.id, profileKey: "shop-a" }]);
+  });
+
+  it("rejects single publish when the selected account is paused", async () => {
+    const { app, repo } = makeApp();
+    const account = repo.createAccount({
+      name: "暂停账号",
+      profileKey: "paused-account",
+      publishMode: "review",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: ""
+    });
+    repo.updateAccount(account.id, { ...account, status: "paused" });
+    const draft = repo.createDraft({
+      topic: "春天通勤包推荐",
+      template: "auto",
+      selectedTitle: "标题1",
+      titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+      body: "正文内容",
+      hashtags: ["通勤"],
+      coverIdeas: ["封面建议"],
+      factChecks: ["确认价格"],
+      imagePaths: []
+    });
+
+    const response = await request(app)
+      .post(`/api/drafts/${draft.id}/publish`)
+      .send({ accountId: account.id })
+      .expect(409);
+
+    expect(response.body.error).toContain("暂停");
+  });
+
+  it("rejects single publish when the selected account login has expired", async () => {
+    const { app, repo } = makeApp();
+    const account = repo.createAccount({
+      name: "过期账号",
+      profileKey: "expired-account",
+      publishMode: "review",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: ""
+    });
+    repo.updateAccount(account.id, { ...account, status: "login_expired" });
+    const draft = repo.createDraft({
+      topic: "春天通勤包推荐",
+      template: "auto",
+      selectedTitle: "标题1",
+      titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+      body: "正文内容",
+      hashtags: ["通勤"],
+      coverIdeas: ["封面建议"],
+      factChecks: ["确认价格"],
+      imagePaths: []
+    });
+
+    const response = await request(app)
+      .post(`/api/drafts/${draft.id}/prepare-publish`)
+      .send({ accountId: account.id })
+      .expect(409);
+
+    expect(response.body.error).toContain("登录");
   });
 
   it("uploads local images into the local cache directory", async () => {

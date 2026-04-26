@@ -39,6 +39,32 @@ describe("App", () => {
     template: "local";
   };
 
+  const singleAccount = {
+    id: "acc_single",
+    name: "骑不快的Q",
+    profileKey: "rider-q",
+    publishMode: "auto",
+    status: "active",
+    defaultWindowStart: "18:00",
+    defaultWindowEnd: "22:00",
+    notes: "",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    persona: {
+      id: "persona_single",
+      accountId: "acc_single",
+      tone: "像朋友聊天",
+      audience: "周末出游人群",
+      styleRules: ["先给结论"],
+      bannedPhrases: ["闭眼冲"],
+      tagPreferences: ["上海旅游"],
+      promptTemplate: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    },
+    latestCheck: null
+  } as const;
+
   function createJsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
       status,
@@ -58,6 +84,12 @@ describe("App", () => {
     throw new Error(`Unexpected request: ${url} (${init?.method ?? "GET"})`);
   }
 
+  async function selectSinglePublishAccount() {
+    const accountSelect = (await screen.findByLabelText("发布账号")) as HTMLSelectElement;
+    fireEvent.change(accountSelect, { target: { value: singleAccount.id } });
+    expect(accountSelect.value).toBe(singleAccount.id);
+  }
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -68,6 +100,9 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -113,7 +148,12 @@ describe("App", () => {
 
     expect(await screen.findByText("标题1")).toBeInTheDocument();
     expect(screen.getByDisplayValue("正文内容")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
     const prepareButton = screen.getByRole("button", { name: "打开创作中心并填充" });
+    expect(prepareButton).toBeDisabled();
+    expect(screen.getByRole("button", { name: "准备并发布" })).toBeDisabled();
+    await selectSinglePublishAccount();
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled();
     expect(prepareButton).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "标题2" }));
@@ -145,6 +185,9 @@ describe("App", () => {
     expect(screen.queryByText("已启动填充流程：Opening creator center")).not.toBeInTheDocument();
 
     const draftRequest = calls.find(([requestUrl]) => requestUrl === apiUrl("/api/drafts"));
+    const prepareRequest = calls.find(
+      ([requestUrl]) => requestUrl === apiUrl("/api/drafts/draft_1/prepare-publish")
+    );
     expect(draftRequest).toBeDefined();
     const payload = JSON.parse((draftRequest?.[1]?.body as string | undefined) ?? "{}");
     expect(payload).toMatchObject({
@@ -155,6 +198,9 @@ describe("App", () => {
       hashtags: ["通勤", "包包推荐", "编辑"],
       imagePaths: ["/tmp/a.png", "/tmp/b.png"]
     });
+    expect(JSON.parse((prepareRequest?.[1]?.body as string | undefined) ?? "{}")).toEqual({
+      accountId: singleAccount.id
+    });
   });
 
   it("auto-saves the current draft before opening creator center", async () => {
@@ -163,6 +209,9 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -222,6 +271,8 @@ describe("App", () => {
     });
 
     const prepareButton = screen.getByRole("button", { name: "打开创作中心并填充" });
+    expect(prepareButton).toBeDisabled();
+    await selectSinglePublishAccount();
     expect(prepareButton).toBeEnabled();
 
     fireEvent.click(prepareButton);
@@ -233,6 +284,12 @@ describe("App", () => {
     const requestUrls = calls.map(([requestUrl]) => requestUrl);
     expect(requestUrls).toContain(apiUrl("/api/drafts"));
     expect(requestUrls).toContain(apiUrl("/api/drafts/draft_auto/prepare-publish"));
+    const prepareRequest = calls.find(
+      ([requestUrl]) => requestUrl === apiUrl("/api/drafts/draft_auto/prepare-publish")
+    );
+    expect(JSON.parse((prepareRequest?.[1]?.body as string | undefined) ?? "{}")).toEqual({
+      accountId: singleAccount.id
+    });
   });
 
   it("auto-saves the current draft before publishing automatically", async () => {
@@ -241,6 +298,9 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -300,6 +360,8 @@ describe("App", () => {
     });
 
     const publishButton = screen.getByRole("button", { name: "准备并发布" });
+    expect(publishButton).toBeDisabled();
+    await selectSinglePublishAccount();
     expect(publishButton).toBeEnabled();
 
     fireEvent.click(publishButton);
@@ -311,6 +373,12 @@ describe("App", () => {
     const requestUrls = calls.map(([requestUrl]) => requestUrl);
     expect(requestUrls).toContain(apiUrl("/api/drafts"));
     expect(requestUrls).toContain(apiUrl("/api/drafts/draft_publish_auto/publish"));
+    const publishRequest = calls.find(
+      ([requestUrl]) => requestUrl === apiUrl("/api/drafts/draft_publish_auto/publish")
+    );
+    expect(JSON.parse((publishRequest?.[1]?.body as string | undefined) ?? "{}")).toEqual({
+      accountId: singleAccount.id
+    });
   });
 
   it("uploads selected local images and merges returned cache paths into the draft", async () => {
@@ -319,6 +387,9 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -380,6 +451,7 @@ describe("App", () => {
     expect(screen.getByText("cover-cat.png")).toBeInTheDocument();
     expect(screen.getByText("detail-dog.png")).toBeInTheDocument();
 
+    await selectSinglePublishAccount();
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
     await waitFor(() => {
       expect(screen.getByText("草稿已保存")).toBeInTheDocument();
@@ -400,6 +472,9 @@ describe("App", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push([url, init]);
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -435,6 +510,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
     expect(await screen.findByText("标题1")).toBeInTheDocument();
 
+    await selectSinglePublishAccount();
     fireEvent.click(screen.getByRole("button", { name: "标题2" }));
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
 
@@ -476,6 +552,9 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return createJsonResponse(generatedNote, 200);
         }
@@ -511,6 +590,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
     expect(await screen.findByText("标题1")).toBeInTheDocument();
 
+    await selectSinglePublishAccount();
     fireEvent.click(screen.getByRole("button", { name: "标题2" }));
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
     await waitFor(() => {
@@ -555,6 +635,9 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           return deferredGenerate.promise;
         }
@@ -587,6 +670,9 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           generateCalls += 1;
           if (generateCalls === 1) {
@@ -644,6 +730,9 @@ describe("App", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
         if (url === apiUrl("/api/generate")) {
           generateCalls += 1;
           if (generateCalls === 1) {
@@ -680,6 +769,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
 
     expect(await screen.findByText("标题1")).toBeInTheDocument();
+    await selectSinglePublishAccount();
     fireEvent.change(screen.getByLabelText("图片路径，一行一个"), {
       target: { value: "/tmp/a.png\n/tmp/b.png" }
     });
@@ -697,6 +787,39 @@ describe("App", () => {
     expect(imagePathsInput.value).toBe("");
     expect(screen.getByLabelText("标题")).toHaveValue("二选1");
     expect(screen.getByDisplayValue("新的正文内容")).toBeInTheDocument();
+  });
+
+  it("requires selecting an account before single-draft publish actions become available", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([singleAccount], 200);
+        }
+        if (url === apiUrl("/api/generate")) {
+          return createJsonResponse(generatedNote, 200);
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "五一去上海旅游" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "准备并发布" })).toBeDisabled();
+
+    await selectSinglePublishAccount();
+
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "打开创作中心并填充" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "准备并发布" })).toBeEnabled();
   });
 
   it("creates matrix accounts and jobs from the matrix workspace", async () => {

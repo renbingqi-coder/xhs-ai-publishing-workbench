@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   accountStatusSchema,
   createMatrixJobSchema,
+  draftPublishAccountSchema,
   upsertAccountPersonaSchema,
   upsertAccountSchema,
   imageUploadResponseSchema,
@@ -19,8 +20,8 @@ type DraftRepository = ReturnType<typeof createDraftRepository>;
 export type AppDependencies = {
   repo: DraftRepository;
   generator: (input: { topic: string; template: z.infer<typeof templateSchema> }) => Promise<GeneratedNote>;
-  preparePublish: (draftId: string) => Promise<unknown>;
-  publishDraft: (draftId: string) => Promise<unknown>;
+  preparePublish: (draftId: string, profileKey?: string) => Promise<unknown>;
+  publishDraft: (draftId: string, profileKey?: string) => Promise<unknown>;
   createMatrixJob: (input: z.infer<typeof createMatrixJobSchema>) => Promise<unknown>;
   listMatrixJobItems: (matrixJobId: string) => unknown;
   listMatrixReviewQueue: () => unknown;
@@ -43,6 +44,28 @@ const saveAccountRequestSchema = upsertAccountSchema.extend({
   status: accountStatusSchema.optional(),
   persona: upsertAccountPersonaSchema
 });
+
+function resolveSinglePublishAccount(
+  repo: DraftRepository,
+  accountId: string
+):
+  | { ok: true; profileKey: string }
+  | { ok: false; statusCode: number; message: string } {
+  const account = repo.getAccount(accountId);
+  if (!account) {
+    return { ok: false, statusCode: 404, message: "Account not found" };
+  }
+
+  if (account.status === "paused") {
+    return { ok: false, statusCode: 409, message: "所选账号已暂停，请先恢复后再发布" };
+  }
+
+  if (account.status === "login_expired") {
+    return { ok: false, statusCode: 409, message: "所选账号登录已失效，请先重新绑定登录态" };
+  }
+
+  return { ok: true, profileKey: account.profileKey };
+}
 
 export function createApp(deps: AppDependencies) {
   const app = express();
@@ -214,7 +237,19 @@ export function createApp(deps: AppDependencies) {
         res.status(404).json({ error: "Draft not found" });
         return;
       }
-      const run = await deps.preparePublish(req.params.id);
+      const parsed = draftPublishAccountSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "请先选择发布账号" });
+        return;
+      }
+
+      const resolvedAccount = resolveSinglePublishAccount(deps.repo, parsed.data.accountId);
+      if (!resolvedAccount.ok) {
+        res.status(resolvedAccount.statusCode).json({ error: resolvedAccount.message });
+        return;
+      }
+
+      const run = await deps.preparePublish(req.params.id, resolvedAccount.profileKey);
       res.status(202).json(run);
     } catch (error) {
       next(error);
@@ -227,7 +262,19 @@ export function createApp(deps: AppDependencies) {
         res.status(404).json({ error: "Draft not found" });
         return;
       }
-      const run = await deps.publishDraft(req.params.id);
+      const parsed = draftPublishAccountSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "请先选择发布账号" });
+        return;
+      }
+
+      const resolvedAccount = resolveSinglePublishAccount(deps.repo, parsed.data.accountId);
+      if (!resolvedAccount.ok) {
+        res.status(resolvedAccount.statusCode).json({ error: resolvedAccount.message });
+        return;
+      }
+
+      const run = await deps.publishDraft(req.params.id, resolvedAccount.profileKey);
       res.status(202).json(run);
     } catch (error) {
       next(error);
