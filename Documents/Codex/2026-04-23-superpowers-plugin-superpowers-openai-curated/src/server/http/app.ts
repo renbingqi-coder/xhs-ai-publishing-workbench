@@ -3,6 +3,10 @@ import express from "express";
 import multer from "multer";
 import { z } from "zod";
 import {
+  accountStatusSchema,
+  createMatrixJobSchema,
+  upsertAccountPersonaSchema,
+  upsertAccountSchema,
   imageUploadResponseSchema,
   templateSchema,
   upsertDraftSchema,
@@ -17,12 +21,25 @@ export type AppDependencies = {
   generator: (input: { topic: string; template: z.infer<typeof templateSchema> }) => Promise<GeneratedNote>;
   preparePublish: (draftId: string) => Promise<unknown>;
   publishDraft: (draftId: string) => Promise<unknown>;
+  createMatrixJob: (input: z.infer<typeof createMatrixJobSchema>) => Promise<unknown>;
+  listMatrixJobItems: (matrixJobId: string) => unknown;
+  listMatrixReviewQueue: () => unknown;
+  approveMatrixItem: (itemId: string) => unknown;
+  rejectMatrixItem: (itemId: string) => unknown;
+  retryMatrixItem: (itemId: string) => unknown;
+  listMatrixRuns: () => unknown;
+  checkAccountLogin: (accountId: string) => Promise<unknown>;
   uploadImages: (files: Express.Multer.File[]) => Promise<string[]> | string[];
 };
 
 const generateRequestSchema = z.object({
   topic: z.string().trim().min(1),
   template: templateSchema.default("auto")
+});
+
+const saveAccountRequestSchema = upsertAccountSchema.extend({
+  status: accountStatusSchema.optional(),
+  persona: upsertAccountPersonaSchema
 });
 
 export function createApp(deps: AppDependencies) {
@@ -56,6 +73,62 @@ export function createApp(deps: AppDependencies) {
       return;
     }
     res.json(draft);
+  });
+
+  app.get("/api/accounts", (_req, res) => {
+    const accounts = deps.repo.listAccounts().map((account) => ({
+      ...account,
+      persona: deps.repo.getAccountPersona(account.id),
+      latestCheck: deps.repo.listAccountProfileChecks(account.id)[0] ?? null
+    }));
+    res.json(accounts);
+  });
+
+  app.post("/api/accounts", (req, res, next) => {
+    try {
+      const parsed = saveAccountRequestSchema.parse(req.body);
+      const account = deps.repo.createAccount(parsed);
+      const persona = deps.repo.upsertAccountPersona(account.id, parsed.persona);
+      res.status(201).json({
+        ...account,
+        persona,
+        latestCheck: null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/accounts/:id", (req, res, next) => {
+    try {
+      const parsed = saveAccountRequestSchema.parse(req.body);
+      const account = deps.repo.updateAccount(req.params.id, parsed);
+      if (!account) {
+        res.status(404).json({ error: "Account not found" });
+        return;
+      }
+      const persona = deps.repo.upsertAccountPersona(account.id, parsed.persona);
+      res.json({
+        ...account,
+        persona,
+        latestCheck: deps.repo.listAccountProfileChecks(account.id)[0] ?? null
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/accounts/:id/check-login", async (req, res, next) => {
+    try {
+      if (!deps.repo.getAccount(req.params.id)) {
+        res.status(404).json({ error: "Account not found" });
+        return;
+      }
+      const result = await deps.checkAccountLogin(req.params.id);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.post("/api/uploads/images", upload.array("images"), async (req, res, next) => {
@@ -128,6 +201,48 @@ export function createApp(deps: AppDependencies) {
       return;
     }
     res.json(run);
+  });
+
+  app.get("/api/matrix-jobs", (_req, res) => {
+    res.json(deps.repo.listMatrixJobs());
+  });
+
+  app.post("/api/matrix-jobs", async (req, res, next) => {
+    try {
+      const result = await deps.createMatrixJob(createMatrixJobSchema.parse(req.body));
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/matrix-jobs/:id/items", (req, res) => {
+    const job = deps.repo.getMatrixJob(req.params.id);
+    if (!job) {
+      res.status(404).json({ error: "Matrix job not found" });
+      return;
+    }
+    res.json(deps.listMatrixJobItems(req.params.id));
+  });
+
+  app.get("/api/matrix-review-queue", (_req, res) => {
+    res.json(deps.listMatrixReviewQueue());
+  });
+
+  app.post("/api/matrix-items/:id/approve", (req, res) => {
+    res.json(deps.approveMatrixItem(req.params.id));
+  });
+
+  app.post("/api/matrix-items/:id/reject", (req, res) => {
+    res.json(deps.rejectMatrixItem(req.params.id));
+  });
+
+  app.post("/api/matrix-items/:id/retry", (req, res) => {
+    res.json(deps.retryMatrixItem(req.params.id));
+  });
+
+  app.get("/api/matrix-runs", (_req, res) => {
+    res.json(deps.listMatrixRuns());
   });
 
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

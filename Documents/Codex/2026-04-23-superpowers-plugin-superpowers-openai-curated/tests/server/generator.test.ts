@@ -1,4 +1,4 @@
-import { buildPrompt, generateNote } from "../../src/server/ai/generator";
+import { buildPrompt, buildMatrixPrompt, generateNote } from "../../src/server/ai/generator";
 import type { AppConfig } from "../../src/server/config";
 import { createOpenAICompletionClient } from "../../src/server/ai/generator";
 
@@ -13,6 +13,29 @@ describe("AI generator", () => {
     expect(prompt).toContain("<<TOPIC_END>>");
     expect(prompt).toContain("factChecks");
     expect(prompt).toContain("JSON");
+  });
+
+  it("builds a persona-aware matrix prompt", () => {
+    const prompt = buildMatrixPrompt({
+      topic: "五一去上海旅游",
+      template: "local",
+      sourceBrief: "主打城市漫游和本地美食",
+      imagePaths: ["/tmp/a.png"],
+      persona: {
+        tone: "像精致上海女生",
+        audience: "周末城市漫游人群",
+        styleRules: ["避坑优先"],
+        bannedPhrases: ["闭眼冲"],
+        tagPreferences: ["上海旅游", "五一攻略"],
+        promptTemplate: "先给路线，再给体验。"
+      }
+    });
+
+    expect(prompt).toContain("像精致上海女生");
+    expect(prompt).toContain("周末城市漫游人群");
+    expect(prompt).toContain("闭眼冲");
+    expect(prompt).toContain("先给路线，再给体验");
+    expect(prompt).toContain("/tmp/a.png");
   });
 
   it("parses valid model JSON", async () => {
@@ -112,6 +135,8 @@ describe("AI generator", () => {
       uploadsDir: "/tmp/uploads",
       debugDir: "/tmp/debug",
       browserProfileDir: "/tmp/profile",
+      browserProfileRootDir: "/tmp/profile",
+      matrixSchedulerIntervalMs: 30_000,
       creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
       openaiApiKey: "",
       openaiBaseUrl: "https://api.deepseek.com/v1",

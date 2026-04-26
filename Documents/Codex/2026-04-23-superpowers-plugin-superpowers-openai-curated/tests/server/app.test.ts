@@ -3,11 +3,23 @@ import request from "supertest";
 import { createApp } from "../../src/server/http/app";
 import { migrate } from "../../src/server/db/connection";
 import { createDraftRepository } from "../../src/server/drafts/draftRepository";
+import { createMatrixService } from "../../src/server/matrix/service";
 
 function makeApp() {
   const db = new Database(":memory:");
   migrate(db);
   const repo = createDraftRepository(db);
+  const matrixService = createMatrixService(repo, {
+    createCompletion: async () =>
+      JSON.stringify({
+        titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+        body: "正文内容",
+        hashtags: ["通勤", "包包推荐"],
+        coverIdeas: ["封面建议"],
+        factChecks: ["确认价格"],
+        template: "auto"
+      })
+  });
   const app = createApp({
     repo,
     generator: async () => ({
@@ -22,6 +34,14 @@ function makeApp() {
       repo.createAutomationRun(draftId, "started", "Opening creator center"),
     publishDraft: async (draftId: string) =>
       repo.createAutomationRun(draftId, "published", "发布成功"),
+    createMatrixJob: async (input) => matrixService.createJob(input),
+    listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
+    listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,
+    approveMatrixItem: (itemId) => matrixService.approveItem(itemId),
+    rejectMatrixItem: (itemId) => matrixService.rejectItem(itemId),
+    retryMatrixItem: (itemId) => matrixService.retryItem(itemId),
+    listMatrixRuns: () => matrixService.listDashboard().runs,
+    checkAccountLogin: async (accountId) => repo.recordAccountProfileCheck(accountId, "unknown", "待确认"),
     uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
   });
   return { app, repo };
@@ -123,5 +143,122 @@ describe("API", () => {
 
     expect(response.body.imagePaths).toHaveLength(1);
     expect(response.body.imagePaths[0]).toContain("cover");
+  });
+
+  it("creates accounts and lists them with persona details", async () => {
+    const { app } = makeApp();
+
+    const created = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
+
+    const listed = await request(app).get("/api/accounts").expect(200);
+
+    expect(created.body.name).toBe("探店号 A");
+    expect(created.body.persona.tone).toBe("像本地闺蜜分享");
+    expect(listed.body).toHaveLength(1);
+  });
+
+  it("creates matrix jobs and returns per-account items", async () => {
+    const { app } = makeApp();
+
+    const account = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
+
+    const job = await request(app)
+      .post("/api/matrix-jobs")
+      .send({
+        topic: "五一上海两日游",
+        sourceBrief: "吃喝玩乐",
+        accountIds: [account.body.id],
+        imagePaths: [],
+        windowStart: "2026-04-26T10:00:00.000Z",
+        windowEnd: "2026-04-26T14:00:00.000Z"
+      })
+      .expect(201);
+
+    const items = await request(app).get(`/api/matrix-jobs/${job.body.job.id}/items`).expect(200);
+
+    expect(job.body.items).toHaveLength(1);
+    expect(items.body[0].accountName).toBe("探店号 A");
+    expect(items.body[0].reviewStatus).toBe("pending");
+  });
+
+  it("approves matrix review items and exposes run history", async () => {
+    const { app } = makeApp();
+
+    const account = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
+
+    const job = await request(app)
+      .post("/api/matrix-jobs")
+      .send({
+        topic: "五一上海两日游",
+        sourceBrief: "吃喝玩乐",
+        accountIds: [account.body.id],
+        imagePaths: [],
+        windowStart: "2026-04-26T10:00:00.000Z",
+        windowEnd: "2026-04-26T14:00:00.000Z"
+      })
+      .expect(201);
+
+    const queue = await request(app).get("/api/matrix-review-queue").expect(200);
+    const approved = await request(app)
+      .post(`/api/matrix-items/${queue.body[0].id}/approve`)
+      .expect(200);
+    const runs = await request(app).get("/api/matrix-runs").expect(200);
+
+    expect(approved.body.reviewStatus).toBe("approved");
+    expect(runs.body[0].matrixJobId).toBe(job.body.job.id);
   });
 });

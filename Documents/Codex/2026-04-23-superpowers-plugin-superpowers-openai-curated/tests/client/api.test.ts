@@ -1,4 +1,4 @@
-import { generateDraft, uploadImages } from "../../src/client/api";
+import { createAccount, createMatrixJob, generateDraft, uploadImages } from "../../src/client/api";
 
 describe("client API", () => {
   afterEach(() => {
@@ -52,6 +52,101 @@ describe("client API", () => {
         method: "POST",
         body: expect.any(FormData)
       })
+    );
+  });
+
+  it("creates accounts through the matrix API", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          id: "acc_1",
+          name: "探店号 A",
+          profileKey: "shop-a",
+          publishMode: "review",
+          status: "active",
+          defaultWindowStart: "18:00",
+          defaultWindowEnd: "22:00",
+          notes: "",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          persona: {
+            id: "persona_1",
+            accountId: "acc_1",
+            tone: "像本地闺蜜分享",
+            audience: "周末城市漫游人群",
+            styleRules: ["先给结论"],
+            bannedPhrases: ["全网最低价"],
+            tagPreferences: ["上海探店"],
+            promptTemplate: "先写体验，再写建议",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          },
+          latestCheck: null
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createAccount({
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      persona: {
+        tone: "像本地闺蜜分享",
+        audience: "周末城市漫游人群",
+        styleRules: ["先给结论"],
+        bannedPhrases: ["全网最低价"],
+        tagPreferences: ["上海探店"],
+        promptTemplate: "先写体验，再写建议"
+      }
+    });
+
+    expect(result.name).toBe("探店号 A");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:4317/api/accounts",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("creates matrix jobs through the matrix API", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          job: {
+            id: "job_1",
+            topic: "五一上海两日游",
+            sourceBrief: "吃喝玩乐",
+            imagePaths: [],
+            windowStart: "2026-04-26T10:00:00.000Z",
+            windowEnd: "2026-04-26T14:00:00.000Z",
+            status: "scheduled",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          },
+          items: []
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createMatrixJob({
+      topic: "五一上海两日游",
+      sourceBrief: "吃喝玩乐",
+      accountIds: ["acc_1"],
+      imagePaths: [],
+      windowStart: "2026-04-26T10:00:00.000Z",
+      windowEnd: "2026-04-26T14:00:00.000Z"
+    });
+
+    expect(result.job.status).toBe("scheduled");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:4317/api/matrix-jobs",
+      expect.objectContaining({ method: "POST" })
     );
   });
 });

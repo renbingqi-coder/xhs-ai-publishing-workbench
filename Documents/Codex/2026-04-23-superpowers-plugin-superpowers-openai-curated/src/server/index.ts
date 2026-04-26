@@ -4,6 +4,8 @@ import { preparePublish, publishDraft } from "./automation/publisher";
 import { createDraftRepository } from "./drafts/draftRepository";
 import { openDatabase } from "./db/connection";
 import { createApp } from "./http/app";
+import { createMatrixScheduler } from "./matrix/scheduler";
+import { createMatrixService } from "./matrix/service";
 import { createImageUploadStore } from "./uploads/imageUploadStore";
 
 const config = getConfig();
@@ -11,15 +13,32 @@ const db = openDatabase(config.databasePath);
 const repo = createDraftRepository(db);
 const completionClient = createOpenAICompletionClient(config);
 const imageUploadStore = createImageUploadStore({ uploadsDir: config.uploadsDir });
+const matrixService = createMatrixService(repo, completionClient);
+const matrixScheduler = createMatrixScheduler({
+  repo,
+  matrixService,
+  publishDraft: (draftId, profileKey) => publishDraft(draftId, repo, config, profileKey),
+  intervalMs: config.matrixSchedulerIntervalMs
+});
 
 const app = createApp({
   repo,
   generator: (input) => generateNote(input, completionClient),
   preparePublish: (draftId) => preparePublish(draftId, repo, config),
   publishDraft: (draftId) => publishDraft(draftId, repo, config),
+  createMatrixJob: (input) => matrixService.createJob(input),
+  listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
+  listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,
+  approveMatrixItem: (itemId) => matrixService.approveItem(itemId),
+  rejectMatrixItem: (itemId) => matrixService.rejectItem(itemId),
+  retryMatrixItem: (itemId) => matrixService.retryItem(itemId),
+  listMatrixRuns: () => matrixService.listDashboard().runs,
+  checkAccountLogin: async (accountId) => repo.recordAccountProfileCheck(accountId, "unknown", "已打开账号 profile，请确认登录状态"),
   uploadImages: (files) => imageUploadStore.saveImages(files)
 });
 
 app.listen(config.port, "127.0.0.1", () => {
   console.log(`Workbench API listening on http://127.0.0.1:${config.port}`);
 });
+
+matrixScheduler.start();

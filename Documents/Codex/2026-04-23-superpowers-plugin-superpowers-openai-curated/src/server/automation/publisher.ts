@@ -11,8 +11,8 @@ type FillCreatorPageOptions = {
   publish?: boolean;
 };
 
-let publisherContextPromise: Promise<BrowserContext> | null = null;
-let publisherContext: BrowserContext | null = null;
+const publisherContextPromises = new Map<string, Promise<BrowserContext>>();
+const publisherContexts = new Map<string, BrowserContext>();
 
 async function firstVisible(page: Page, selectors: string[]) {
   const viewport = page.viewportSize();
@@ -310,40 +310,53 @@ export async function fillCreatorPage(page: Page, draft: Draft, options: FillCre
   }
 }
 
-export async function launchPublisherContext(config: AppConfig): Promise<BrowserContext> {
-  if (publisherContext && !publisherContext.isClosed()) {
-    return publisherContext;
+export function resolveBrowserProfileDir(config: AppConfig, profileKey?: string) {
+  if (!profileKey) {
+    return path.resolve(config.browserProfileDir);
   }
-  publisherContext = null;
 
-  if (!publisherContextPromise) {
-    publisherContextPromise = (async () => {
-      fs.mkdirSync(path.resolve(config.browserProfileDir), { recursive: true });
-      const context = await chromium.launchPersistentContext(config.browserProfileDir, {
+  return path.resolve(config.browserProfileRootDir ?? config.browserProfileDir, profileKey);
+}
+
+export async function launchPublisherContext(config: AppConfig, profileKey?: string): Promise<BrowserContext> {
+  const profileDir = resolveBrowserProfileDir(config, profileKey);
+  const existing = publisherContexts.get(profileDir);
+  if (existing && !existing.isClosed()) {
+    return existing;
+  }
+  publisherContexts.delete(profileDir);
+
+  if (!publisherContextPromises.has(profileDir)) {
+    const contextPromise = (async () => {
+      fs.mkdirSync(profileDir, { recursive: true });
+      const context = await chromium.launchPersistentContext(profileDir, {
         headless: false,
         viewport: { width: 1440, height: 960 }
       });
-      publisherContext = context;
+      publisherContexts.set(profileDir, context);
       context.on("close", () => {
-        publisherContext = null;
-        publisherContextPromise = null;
+        publisherContexts.delete(profileDir);
+        publisherContextPromises.delete(profileDir);
       });
       return context;
     })().catch((error) => {
-      publisherContext = null;
+      publisherContexts.delete(profileDir);
       throw error;
     }).finally(() => {
-      publisherContextPromise = null;
+      publisherContextPromises.delete(profileDir);
     });
+
+    publisherContextPromises.set(profileDir, contextPromise);
   }
 
-  return publisherContextPromise;
+  return publisherContextPromises.get(profileDir) as Promise<BrowserContext>;
 }
 
 export async function preparePublish(
   draftId: string,
   repo: DraftRepository,
-  config: AppConfig
+  config: AppConfig,
+  profileKey?: string
 ) {
   const draft = repo.getDraft(draftId);
   if (!draft) {
@@ -351,10 +364,12 @@ export async function preparePublish(
   }
 
   repo.createAutomationRun(draft.id, "started", "Opening creator center");
+  let context: BrowserContext | null = null;
+  let page: Page | null = null;
 
   try {
-    const context = await launchPublisherContext(config);
-    const page = await context.newPage();
+    context = await launchPublisherContext(config, profileKey);
+    page = await context.newPage();
 
     await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
     repo.createAutomationRun(draft.id, "waiting_login", "If login is required, complete it in the browser");
@@ -369,9 +384,6 @@ export async function preparePublish(
     return repo.createAutomationRun(draft.id, "filled", "Draft filled. Review the page before publishing.");
   } catch (error) {
     repo.setDraftStatus(draft.id, "failed");
-    const page = publisherContext && !publisherContext.isClosed()
-      ? publisherContext.pages().at(-1) ?? null
-      : null;
     const debugArtifacts = await captureFailureArtifacts(page, draft.id, config);
     const baseMessage = error instanceof Error ? error.message : "Publisher failed";
     const message = debugArtifacts
@@ -385,7 +397,8 @@ export async function preparePublish(
 export async function publishDraft(
   draftId: string,
   repo: DraftRepository,
-  config: AppConfig
+  config: AppConfig,
+  profileKey?: string
 ) {
   const draft = repo.getDraft(draftId);
   if (!draft) {
@@ -393,10 +406,12 @@ export async function publishDraft(
   }
 
   repo.createAutomationRun(draft.id, "started", "开始自动发布");
+  let context: BrowserContext | null = null;
+  let page: Page | null = null;
 
   try {
-    const context = await launchPublisherContext(config);
-    const page = await context.newPage();
+    context = await launchPublisherContext(config, profileKey);
+    page = await context.newPage();
 
     await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
     repo.createAutomationRun(draft.id, "waiting_login", "If login is required, complete it in the browser");
@@ -411,9 +426,6 @@ export async function publishDraft(
     return repo.createAutomationRun(draft.id, "published", "发布成功");
   } catch (error) {
     repo.setDraftStatus(draft.id, "failed");
-    const page = publisherContext && !publisherContext.isClosed()
-      ? publisherContext.pages().at(-1) ?? null
-      : null;
     const debugArtifacts = await captureFailureArtifacts(page, draft.id, config);
     const baseMessage = error instanceof Error ? error.message : "Publisher failed";
     const message = debugArtifacts

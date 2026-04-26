@@ -1,7 +1,14 @@
 import {
+  accountPublishModeSchema,
+  accountSchema,
+  accountStatusSchema,
   automationRunStatusSchema,
+  createMatrixJobSchema,
   draftStatusSchema,
   generatedNoteSchema,
+  matrixJobStatusSchema,
+  matrixReviewStatusSchema,
+  matrixRunStatusSchema,
   templateSchema,
   upsertDraftSchema
 } from "../../src/shared/schemas";
@@ -82,5 +89,52 @@ describe("shared schemas", () => {
   it("exposes stable enum values", () => {
     expect(templateSchema.options).toEqual(["auto", "shopping", "local", "knowledge", "personal"]);
     expect(draftStatusSchema.options).toEqual(["draft", "ready", "filled", "published", "failed"]);
+  });
+
+  it("exposes stable matrix publishing enum values", () => {
+    expect(accountPublishModeSchema.options).toEqual(["auto", "review"]);
+    expect(accountStatusSchema.options).toEqual(["active", "paused", "login_expired"]);
+    expect(matrixJobStatusSchema.options).toEqual([
+      "drafting",
+      "scheduled",
+      "running",
+      "completed",
+      "partial_failed",
+      "failed"
+    ]);
+    expect(matrixReviewStatusSchema.options).toEqual(["not_required", "pending", "approved", "rejected", "expired"]);
+    expect(matrixRunStatusSchema.options).toEqual(["queued", "running", "succeeded", "failed", "skipped"]);
+  });
+
+  it("parses matrix job creation input with multiple accounts", () => {
+    const parsed = createMatrixJobSchema.parse({
+      topic: "五一去上海",
+      sourceBrief: "吃喝玩乐和避坑",
+      accountIds: ["acc-1", "acc-2"],
+      imagePaths: ["/tmp/a.png"],
+      windowStart: "2026-04-26T10:00:00.000Z",
+      windowEnd: "2026-04-26T14:00:00.000Z"
+    });
+
+    expect(parsed.accountIds).toEqual(["acc-1", "acc-2"]);
+    expect(parsed.imagePaths).toEqual(["/tmp/a.png"]);
+  });
+
+  it("parses account records with matrix settings", () => {
+    const parsed = accountSchema.parse({
+      id: "acc-1",
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      status: "active",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      createdAt: "2026-04-26T10:00:00.000Z",
+      updatedAt: "2026-04-26T10:00:00.000Z"
+    });
+
+    expect(parsed.profileKey).toBe("shop-a");
+    expect(parsed.publishMode).toBe("review");
   });
 });

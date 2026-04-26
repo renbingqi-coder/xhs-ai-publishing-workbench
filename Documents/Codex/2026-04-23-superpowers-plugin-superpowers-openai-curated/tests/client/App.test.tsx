@@ -698,4 +698,155 @@ describe("App", () => {
     expect(screen.getByLabelText("标题")).toHaveValue("二选1");
     expect(screen.getByDisplayValue("新的正文内容")).toBeInTheDocument();
   });
+
+  it("creates matrix accounts and jobs from the matrix workspace", async () => {
+    const accountResponse = {
+      id: "acc_1",
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      status: "active",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      persona: {
+        id: "persona_1",
+        accountId: "acc_1",
+        tone: "像本地闺蜜分享",
+        audience: "上海周末出门人群",
+        styleRules: ["先给结论"],
+        bannedPhrases: ["全网最低价"],
+        tagPreferences: ["上海探店"],
+        promptTemplate: "先写体验，再写建议",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      latestCheck: null
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/accounts") && init?.method === "POST") {
+          return createJsonResponse(accountResponse, 201);
+        }
+        if (url === apiUrl("/api/matrix-jobs") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              job: {
+                id: "job_1",
+                topic: "五一上海两日游",
+                sourceBrief: "吃喝玩乐",
+                imagePaths: [],
+                windowStart: "2026-04-26T10:00:00.000Z",
+                windowEnd: "2026-04-26T14:00:00.000Z",
+                status: "scheduled",
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              },
+              items: [
+                {
+                  id: "item_1",
+                  matrixJobId: "job_1",
+                  accountId: "acc_1",
+                  draftId: "draft_1",
+                  plannedPublishAt: "2026-04-26T10:00:00.000Z",
+                  reviewStatus: "pending",
+                  runStatus: "queued",
+                  attemptCount: 0,
+                  lastAttemptAt: null,
+                  errorMessage: null,
+                  lastRunId: null,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  accountName: "探店号 A",
+                  profileKey: "shop-a",
+                  publishMode: "review",
+                  selectedTitle: "标题1",
+                  topic: "五一上海两日游"
+                }
+              ]
+            },
+            201
+          );
+        }
+        if (url === apiUrl("/api/matrix-review-queue")) {
+          return createJsonResponse(
+            [
+              {
+                id: "item_1",
+                matrixJobId: "job_1",
+                accountId: "acc_1",
+                draftId: "draft_1",
+                plannedPublishAt: "2026-04-26T10:00:00.000Z",
+                reviewStatus: "pending",
+                runStatus: "queued",
+                attemptCount: 0,
+                lastAttemptAt: null,
+                errorMessage: null,
+                lastRunId: null,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                accountName: "探店号 A",
+                profileKey: "shop-a",
+                publishMode: "review",
+                selectedTitle: "标题1",
+                topic: "五一上海两日游"
+              }
+            ],
+            200
+          );
+        }
+        if (url === apiUrl("/api/matrix-runs")) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/matrix-jobs")) {
+          return createJsonResponse([], 200);
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "账号池" }));
+    fireEvent.change(screen.getByLabelText("账号名称"), {
+      target: { value: "探店号 A" }
+    });
+    fireEvent.change(screen.getByLabelText("Profile Key"), {
+      target: { value: "shop-a" }
+    });
+    fireEvent.change(screen.getByLabelText("账号语气"), {
+      target: { value: "像本地闺蜜分享" }
+    });
+    fireEvent.change(screen.getByLabelText("账号受众"), {
+      target: { value: "上海周末出门人群" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存账号" }));
+
+    expect(await screen.findByText("探店号 A")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "矩阵发布" }));
+    fireEvent.change(screen.getByLabelText("主题 / Brief"), {
+      target: { value: "五一上海两日游" }
+    });
+    fireEvent.click(screen.getByLabelText("探店号 A"));
+    fireEvent.change(screen.getByLabelText("时间窗口开始"), {
+      target: { value: "2026-04-26T10:00" }
+    });
+    fireEvent.change(screen.getByLabelText("时间窗口结束"), {
+      target: { value: "2026-04-26T14:00" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成矩阵任务" }));
+
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "待审核" }));
+    expect(await screen.findByText("五一上海两日游")).toBeInTheDocument();
+  });
 });

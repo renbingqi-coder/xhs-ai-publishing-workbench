@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import {
+  type AccountPersona,
   generatedNoteSchema,
   type GeneratedNote,
   type NoteTemplate,
@@ -7,13 +8,19 @@ import {
 } from "../../shared/schemas";
 import { z } from "zod";
 import type { AppConfig } from "../config";
-import { buildPrompt, buildRepairPrompt } from "./prompt";
+import { buildMatrixPrompt, buildPrompt, buildRepairPrompt } from "./prompt";
 
-export { buildPrompt, buildRepairPrompt };
+export { buildMatrixPrompt, buildPrompt, buildRepairPrompt };
 
 export type GenerateNoteInput = {
   topic: string;
   template: NoteTemplate;
+};
+
+export type GenerateMatrixNoteInput = GenerateNoteInput & {
+  sourceBrief: string;
+  imagePaths: string[];
+  persona: Pick<AccountPersona, "tone" | "audience" | "styleRules" | "bannedPhrases" | "tagPreferences" | "promptTemplate">;
 };
 
 export type CompletionClient = {
@@ -111,4 +118,37 @@ export async function generateNote(
 
   const repairedRaw = await client.createCompletion(buildRepairPrompt(raw, template));
   return parseGeneratedNote(repairedRaw, template);
+}
+
+const generateMatrixNoteInputSchema = generateNoteInputSchema.extend({
+  sourceBrief: z.string().trim().default(""),
+  imagePaths: z.array(z.string().trim().min(1)).default([]),
+  persona: z.object({
+    tone: z.string().trim().min(1),
+    audience: z.string().trim().min(1),
+    styleRules: z.array(z.string().trim().min(1)).default([]),
+    bannedPhrases: z.array(z.string().trim().min(1)).default([]),
+    tagPreferences: z.array(z.string().trim().min(1)).default([]),
+    promptTemplate: z.string().trim().default("")
+  })
+});
+
+export async function generateMatrixNote(
+  input: GenerateMatrixNoteInput,
+  client: CompletionClient
+): Promise<GeneratedNote> {
+  const normalizedInput = generateMatrixNoteInputSchema.parse(input);
+  const prompt = buildMatrixPrompt(normalizedInput);
+  const raw = await client.createCompletion(prompt);
+
+  try {
+    return parseGeneratedNote(raw, normalizedInput.template);
+  } catch (error) {
+    if (!shouldRepairResponse(raw, error)) {
+      throw error;
+    }
+  }
+
+  const repairedRaw = await client.createCompletion(buildRepairPrompt(raw, normalizedInput.template));
+  return parseGeneratedNote(repairedRaw, normalizedInput.template);
 }

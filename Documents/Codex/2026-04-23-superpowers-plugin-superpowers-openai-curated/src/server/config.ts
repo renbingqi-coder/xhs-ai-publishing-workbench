@@ -7,6 +7,8 @@ export type AppConfig = {
   uploadsDir: string;
   debugDir: string;
   browserProfileDir: string;
+  browserProfileRootDir: string;
+  matrixSchedulerIntervalMs: number;
   creatorUrl: string;
   openaiApiKey: string;
   openaiBaseUrl: string;
@@ -19,12 +21,23 @@ export function getConfig(env = process.env): AppConfig {
     throw new Error(`Invalid PORT: ${env.PORT ?? ""}. Expected a positive integer.`);
   }
 
+  const parsedSchedulerInterval = Number(env.MATRIX_SCHEDULER_INTERVAL_MS ?? 30_000);
+  if (!Number.isFinite(parsedSchedulerInterval) || parsedSchedulerInterval <= 0) {
+    throw new Error(
+      `Invalid MATRIX_SCHEDULER_INTERVAL_MS: ${env.MATRIX_SCHEDULER_INTERVAL_MS ?? ""}. Expected a positive number.`
+    );
+  }
+
+  const browserProfileRootDir = path.resolve(env.BROWSER_PROFILE_ROOT_DIR ?? env.BROWSER_PROFILE_DIR ?? "./data/browser-profile");
+
   return {
     port: parsedPort,
     databasePath: path.resolve(env.DATABASE_PATH ?? "./data/workbench.sqlite"),
     uploadsDir: path.resolve(env.UPLOADS_DIR ?? "./data/uploads"),
     debugDir: path.resolve(env.DEBUG_DIR ?? "./data/debug"),
-    browserProfileDir: path.resolve(env.BROWSER_PROFILE_DIR ?? "./data/browser-profile"),
+    browserProfileDir: browserProfileRootDir,
+    browserProfileRootDir,
+    matrixSchedulerIntervalMs: parsedSchedulerInterval,
     creatorUrl: env.XHS_CREATOR_URL ?? "https://creator.xiaohongshu.com/publish/publish",
     openaiApiKey: env.OPENAI_API_KEY ?? "",
     openaiBaseUrl: env.OPENAI_BASE_URL ?? "https://api.deepseek.com/v1",

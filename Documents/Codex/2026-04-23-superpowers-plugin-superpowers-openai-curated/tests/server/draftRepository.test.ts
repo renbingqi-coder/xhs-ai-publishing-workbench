@@ -144,4 +144,110 @@ describe("draftRepository", () => {
     expect(() => repository.getDraft("bad-draft")).toThrowError("Stored JSON field must be an array");
     expect(() => repository.listDrafts()).toThrowError("Stored JSON field must be an array");
   });
+
+  it("stores accounts, personas, matrix jobs, and matrix job items", () => {
+    const repo = createMemoryRepository();
+    const account = repo.createAccount({
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: ""
+    });
+
+    const persona = repo.upsertAccountPersona(account.id, {
+      tone: "像本地闺蜜分享",
+      audience: "上海周末出门人群",
+      styleRules: ["先给结论", "保留避坑"],
+      bannedPhrases: ["全网最低价"],
+      tagPreferences: ["上海探店", "周末去处"],
+      promptTemplate: "先写体验，再写建议"
+    });
+
+    const draft = repo.createDraft(draftInput);
+    const job = repo.createMatrixJob({
+      topic: "五一上海两日游",
+      sourceBrief: "主打吃喝玩乐",
+      imagePaths: ["/tmp/a.png"],
+      windowStart: "2026-04-26T10:00:00.000Z",
+      windowEnd: "2026-04-26T14:00:00.000Z"
+    });
+
+    const item = repo.createMatrixJobItem({
+      matrixJobId: job.id,
+      accountId: account.id,
+      draftId: draft.id,
+      plannedPublishAt: "2026-04-26T11:00:00.000Z",
+      reviewStatus: "pending",
+      runStatus: "queued"
+    });
+
+    expect(repo.listAccounts()).toHaveLength(1);
+    expect(repo.getAccount(account.id)?.profileKey).toBe("shop-a");
+    expect(repo.getAccountPersona(account.id)?.tone).toBe("像本地闺蜜分享");
+    expect(persona.tagPreferences).toEqual(["上海探店", "周末去处"]);
+    expect(repo.listMatrixJobs()).toHaveLength(1);
+    expect(repo.listMatrixJobItems(job.id)[0]).toMatchObject({
+      id: item.id,
+      accountId: account.id,
+      draftId: draft.id,
+      reviewStatus: "pending",
+      runStatus: "queued"
+    });
+  });
+
+  it("updates matrix review state, due queues, and account login checks", () => {
+    const repo = createMemoryRepository();
+    const account = repo.createAccount({
+      name: "攻略号 B",
+      profileKey: "guide-b",
+      publishMode: "auto",
+      defaultWindowStart: "09:00",
+      defaultWindowEnd: "11:00",
+      notes: "工作日早上发"
+    });
+    const draft = repo.createDraft(draftInput);
+    const job = repo.createMatrixJob({
+      topic: "上海早午餐推荐",
+      sourceBrief: "",
+      imagePaths: [],
+      windowStart: "2026-04-26T08:00:00.000Z",
+      windowEnd: "2026-04-26T12:00:00.000Z"
+    });
+    const item = repo.createMatrixJobItem({
+      matrixJobId: job.id,
+      accountId: account.id,
+      draftId: draft.id,
+      plannedPublishAt: "2026-04-26T09:30:00.000Z",
+      reviewStatus: "not_required",
+      runStatus: "queued"
+    });
+    const run = repo.createAutomationRun(draft.id, "started", "开始自动发布");
+
+    repo.recordAccountProfileCheck(account.id, "ok", "已登录");
+    repo.markMatrixItemRunState(item.id, {
+      reviewStatus: "approved",
+      runStatus: "running",
+      attemptCount: 1,
+      lastAttemptAt: "2026-04-26T09:31:00.000Z",
+      errorMessage: null,
+      lastRunId: run.id
+    });
+
+    const dueItems = repo.listDueMatrixItems("2026-04-26T10:00:00.000Z");
+
+    expect(repo.listReviewQueue()).toEqual([]);
+    expect(repo.listAccountProfileChecks(account.id)[0]).toMatchObject({
+      accountId: account.id,
+      status: "ok",
+      message: "已登录"
+    });
+    expect(dueItems[0]).toMatchObject({
+      id: item.id,
+      runStatus: "running",
+      attemptCount: 1,
+      lastRunId: run.id
+    });
+  });
 });

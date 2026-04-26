@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
-import { fillCreatorPage } from "../../src/server/automation/publisher";
+import { fillCreatorPage, resolveBrowserProfileDir } from "../../src/server/automation/publisher";
 
 describe("publisher", () => {
   let browser: Browser;
@@ -12,12 +12,33 @@ describe("publisher", () => {
   beforeAll(async () => {
     browser = await chromium.launch();
     context = await browser.newContext();
-  }, 30_000);
+  }, 60_000);
 
   afterAll(async () => {
     await context.close();
     await browser.close();
-  }, 30_000);
+  }, 60_000);
+
+  it("resolves an account-specific browser profile directory", () => {
+    const profileDir = resolveBrowserProfileDir(
+      {
+        port: 4317,
+        databasePath: "/tmp/test.db",
+        uploadsDir: "/tmp/uploads",
+        debugDir: "/tmp/debug",
+        browserProfileDir: "/tmp/browser-profile",
+        browserProfileRootDir: "/tmp/browser-profile",
+        matrixSchedulerIntervalMs: 30_000,
+        creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
+        openaiApiKey: "",
+        openaiBaseUrl: "https://api.deepseek.com/v1",
+        openaiModel: "deepseek-chat"
+      },
+      "shop-a"
+    );
+
+    expect(profileDir).toBe(path.resolve("/tmp/browser-profile", "shop-a"));
+  });
 
   it("fills a mock creator page and does not click publish", async () => {
     const page = await context.newPage();
