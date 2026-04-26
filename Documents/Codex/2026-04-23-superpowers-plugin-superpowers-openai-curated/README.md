@@ -52,6 +52,11 @@
    - `待审核` 页面只显示需要人工放行的账号
    - 后台调度器会在给定时间窗口内串行错峰发布，避免多个账号同时抢浏览器
 
+## 项目文档
+
+- 技术总览（架构图、运行链路图、数据模型、关键接口、排查入口）：
+  [docs/architecture/technical-overview.md](/Users/bytedance/.config/superpowers/worktrees/bytedance/xhs-matrix-publishing-center/Documents/Codex/2026-04-23-superpowers-plugin-superpowers-openai-curated/docs/architecture/technical-overview.md)
+
 ## 边界
 
 - 不保存小红书账号密码。
