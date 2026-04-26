@@ -229,7 +229,12 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
   const publishTitle = await firstVisible(page, creatorSelectors.publishTitle);
   await publishTitle.fill(draft.selectedTitle);
 
-  const publishBody = await firstVisible(page, creatorSelectors.publishBody);
+  const publishBody = await firstVisible(page, creatorSelectors.publishBody).catch(async () => {
+    if (!(await hasVisible(page, creatorSelectors.publishButton))) {
+      throw new Error(`Creator control not found: ${creatorSelectors.publishBody.join(", ")}`);
+    }
+    return firstVisible(page, creatorSelectors.body);
+  });
   await publishBody.fill(buildPublishDescription(draft));
 }
 

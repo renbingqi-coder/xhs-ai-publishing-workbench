@@ -462,7 +462,7 @@ describe("publisher", () => {
             <button type="button" data-testid="next-step">下一步</button>
           </div>
           <input placeholder="填写标题会有更多赞哦" data-testid="publish-title" style="display:none" />
-          <textarea placeholder="输入正文描述，真诚有价值的分享予人温暖" data-testid="publish-body" style="display:none"></textarea>
+          <div contenteditable="true" data-testid="publish-body" style="display:none"></div>
           <button type="button" data-testid="publish-button" style="display:none">发布</button>
           <div data-testid="publish-success" style="display:none">发布成功</div>
           <script>
@@ -485,8 +485,13 @@ describe("publisher", () => {
 
             document.querySelector("[data-testid='next-step']").addEventListener("click", () => {
               window.nextStepClicked += 1;
+              document.querySelector("[data-testid='editor-title']").style.display = "none";
+              document.querySelector("[data-testid='editor-body']").style.display = "none";
+              document.querySelector("[data-testid='format-button']").style.display = "none";
+              document.querySelector("[data-testid='template-stage']").style.display = "none";
               document.querySelector("[data-testid='publish-title']").style.display = "block";
               document.querySelector("[data-testid='publish-body']").style.display = "block";
+              document.querySelector("[data-testid='publish-body']").textContent = "保留原正文";
               document.querySelector("[data-testid='publish-button']").style.display = "block";
             });
 
@@ -523,9 +528,8 @@ describe("publisher", () => {
     await expect(page.locator("[data-testid='publish-title']").inputValue()).resolves.toBe(
       "五一出行必备清单！这些坑我帮你踩过了"
     );
-    await expect(page.locator("[data-testid='publish-body']").inputValue()).resolves.toBe(
-      "正文内容\n\n#五一 #出行攻略"
-    );
+    await expect(page.locator("[data-testid='publish-body']").textContent()).resolves.toContain("正文内容");
+    await expect(page.locator("[data-testid='publish-body']").textContent()).resolves.toContain("#五一 #出行攻略");
     await expect(page.evaluate(() => (window as { publishClicked?: number }).publishClicked)).resolves.toBe(1);
     await expect(page.locator("[data-testid='publish-success']").isVisible()).resolves.toBe(true);
 
