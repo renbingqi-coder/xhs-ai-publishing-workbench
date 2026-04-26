@@ -1,5 +1,6 @@
 import { getConfig } from "./config";
 import { createOpenAICompletionClient, generateNote } from "./ai/generator";
+import { createAccountLoginManager } from "./accounts/loginManager";
 import { preparePublish, publishDraft } from "./automation/publisher";
 import { createDraftRepository } from "./drafts/draftRepository";
 import { openDatabase } from "./db/connection";
@@ -14,6 +15,7 @@ const repo = createDraftRepository(db);
 const completionClient = createOpenAICompletionClient(config);
 const imageUploadStore = createImageUploadStore({ uploadsDir: config.uploadsDir });
 const matrixService = createMatrixService(repo, completionClient);
+const accountLoginManager = createAccountLoginManager(repo, config);
 const matrixScheduler = createMatrixScheduler({
   repo,
   matrixService,
@@ -33,7 +35,9 @@ const app = createApp({
   rejectMatrixItem: (itemId) => matrixService.rejectItem(itemId),
   retryMatrixItem: (itemId) => matrixService.retryItem(itemId),
   listMatrixRuns: () => matrixService.listDashboard().runs,
-  checkAccountLogin: async (accountId) => repo.recordAccountProfileCheck(accountId, "unknown", "已打开账号 profile，请确认登录状态"),
+  openAccountLogin: (accountId) => accountLoginManager.openLogin(accountId),
+  checkAccountLogin: (accountId) => accountLoginManager.checkLogin(accountId),
+  rebindAccountLogin: (accountId) => accountLoginManager.rebindLogin(accountId),
   uploadImages: (files) => imageUploadStore.saveImages(files)
 });
 

@@ -20,6 +20,19 @@ function makeApp() {
         template: "auto"
       })
   });
+
+  function buildAccountDetail(accountId: string) {
+    const account = repo.getAccount(accountId);
+    if (!account) {
+      throw new Error("Account not found");
+    }
+    return {
+      ...account,
+      persona: repo.getAccountPersona(account.id),
+      latestCheck: repo.listAccountProfileChecks(account.id)[0] ?? null
+    };
+  }
+
   const app = createApp({
     repo,
     generator: async () => ({
@@ -37,11 +50,22 @@ function makeApp() {
     createMatrixJob: async (input) => matrixService.createJob(input),
     listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
     listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,
+    openAccountLogin: async (accountId) => {
+      repo.recordAccountProfileCheck(accountId, "unknown", "已打开登录窗口，请在浏览器中确认或完成登录");
+      return buildAccountDetail(accountId);
+    },
     approveMatrixItem: (itemId) => matrixService.approveItem(itemId),
     rejectMatrixItem: (itemId) => matrixService.rejectItem(itemId),
     retryMatrixItem: (itemId) => matrixService.retryItem(itemId),
     listMatrixRuns: () => matrixService.listDashboard().runs,
-    checkAccountLogin: async (accountId) => repo.recordAccountProfileCheck(accountId, "unknown", "待确认"),
+    checkAccountLogin: async (accountId) => {
+      repo.recordAccountProfileCheck(accountId, "unknown", "待确认");
+      return buildAccountDetail(accountId);
+    },
+    rebindAccountLogin: async (accountId) => {
+      repo.recordAccountProfileCheck(accountId, "unknown", "已重新绑定登录态，请在浏览器中切换账号");
+      return buildAccountDetail(accountId);
+    },
     uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
   });
   return { app, repo };
@@ -184,6 +208,51 @@ describe("API", () => {
     expect(created.body.name).toBe("探店号 A");
     expect(created.body.persona.tone).toBe("像本地闺蜜分享");
     expect(listed.body).toHaveLength(1);
+  });
+
+  it("opens, checks, and rebinds account login windows", async () => {
+    const { app } = makeApp();
+
+    const created = await request(app)
+      .post("/api/accounts")
+      .send({
+        name: "探店号 A",
+        profileKey: "shop-a",
+        publishMode: "review",
+        defaultWindowStart: "18:00",
+        defaultWindowEnd: "22:00",
+        notes: "",
+        persona: {
+          tone: "像本地闺蜜分享",
+          audience: "上海周末出门人群",
+          styleRules: ["先给结论"],
+          bannedPhrases: ["全网最低价"],
+          tagPreferences: ["上海探店"],
+          promptTemplate: "先写体验，再写建议"
+        }
+      })
+      .expect(201);
+
+    const opened = await request(app)
+      .post(`/api/accounts/${created.body.id}/open-login`)
+      .expect(200);
+
+    expect(opened.body.latestCheck.status).toBe("unknown");
+    expect(opened.body.latestCheck.message).toContain("登录窗口");
+
+    const checked = await request(app)
+      .post(`/api/accounts/${created.body.id}/check-login`)
+      .expect(200);
+
+    expect(checked.body.latestCheck.status).toBe("unknown");
+    expect(checked.body.latestCheck.message).toBe("待确认");
+
+    const rebound = await request(app)
+      .post(`/api/accounts/${created.body.id}/rebind-login`)
+      .expect(200);
+
+    expect(rebound.body.latestCheck.status).toBe("unknown");
+    expect(rebound.body.latestCheck.message).toContain("重新绑定");
   });
 
   it("creates matrix jobs and returns per-account items", async () => {

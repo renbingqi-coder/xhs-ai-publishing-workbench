@@ -1,0 +1,146 @@
+import type { AccountDetail, AccountProfileCheckStatus } from "../../shared/schemas";
+import type { Page } from "playwright";
+import { launchPublisherContext, closePublisherContext } from "../automation/publisher";
+import { creatorSelectors } from "../automation/selectors";
+import type { AppConfig } from "../config";
+import type { createDraftRepository } from "../drafts/draftRepository";
+
+type DraftRepository = ReturnType<typeof createDraftRepository>;
+
+const creatorReadySelectors = [
+  ...creatorSelectors.imageMode,
+  ...creatorSelectors.longFormMode,
+  ...creatorSelectors.title,
+  ...creatorSelectors.body,
+  ...creatorSelectors.fileInput
+];
+
+const creatorLoginSelectors = [
+  "text=登录",
+  "text=扫码登录",
+  "text=手机登录",
+  "text=验证码登录",
+  "text=请登录"
+];
+
+type LoginAction = "open" | "check" | "rebind";
+
+async function hasVisible(page: Page, selectors: string[]) {
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let index = 0; index < count; index += 1) {
+      if (await locator.nth(index).isVisible().catch(() => false)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+async function detectLoginState(page: Page) {
+  const timeoutMs = 15_000;
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < timeoutMs) {
+    if (await hasVisible(page, creatorReadySelectors)) {
+      return "ok" as const;
+    }
+
+    if (await hasVisible(page, creatorLoginSelectors)) {
+      return "expired" as const;
+    }
+
+    if (page.url().includes("login")) {
+      return "expired" as const;
+    }
+
+    await page.waitForTimeout(500);
+  }
+
+  return "unknown" as const;
+}
+
+function messageForAction(action: LoginAction, status: AccountProfileCheckStatus) {
+  if (status === "ok") {
+    return action === "check" ? "已登录，可直接自动发布" : "已打开账号窗口，检测到已登录";
+  }
+
+  if (status === "expired") {
+    if (action === "rebind") {
+      return "已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号";
+    }
+    if (action === "check") {
+      return "登录已过期，请在浏览器窗口完成登录";
+    }
+    return "已打开登录窗口，请在浏览器中确认或完成登录";
+  }
+
+  if (action === "rebind") {
+    return "已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号";
+  }
+
+  if (action === "check") {
+    return "待确认，请检查浏览器窗口里的登录状态";
+  }
+
+  return "已打开登录窗口，请在浏览器中确认或完成登录";
+}
+
+function buildAccountDetail(repo: DraftRepository, accountId: string): AccountDetail {
+  const account = repo.getAccount(accountId);
+  if (!account) {
+    throw new Error("Account not found");
+  }
+
+  return {
+    ...account,
+    persona: repo.getAccountPersona(account.id),
+    latestCheck: repo.listAccountProfileChecks(account.id)[0] ?? null
+  };
+}
+
+function syncAccountStatus(repo: DraftRepository, accountId: string, status: AccountProfileCheckStatus) {
+  const account = repo.getAccount(accountId);
+  if (!account) {
+    throw new Error("Account not found");
+  }
+
+  if (status === "ok" && account.status !== "active") {
+    repo.updateAccount(accountId, { ...account, status: "active" });
+  }
+
+  if (status === "expired" && account.status !== "login_expired") {
+    repo.updateAccount(accountId, { ...account, status: "login_expired" });
+  }
+}
+
+export function createAccountLoginManager(repo: DraftRepository, config: AppConfig) {
+  async function runLoginAction(accountId: string, action: LoginAction): Promise<AccountDetail> {
+    const account = repo.getAccount(accountId);
+    if (!account) {
+      throw new Error("Account not found");
+    }
+
+    if (action === "rebind") {
+      await closePublisherContext(config, account.profileKey);
+    }
+
+    const context = await launchPublisherContext(config, account.profileKey);
+    const page = await context.newPage();
+
+    await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
+    const status = await detectLoginState(page);
+    const message = messageForAction(action, status);
+    repo.recordAccountProfileCheck(account.id, status, message);
+    syncAccountStatus(repo, account.id, status);
+    return buildAccountDetail(repo, account.id);
+  }
+
+  return {
+    openLogin: (accountId: string) => runLoginAction(accountId, "open"),
+    checkLogin: (accountId: string) => runLoginAction(accountId, "check"),
+    rebindLogin: (accountId: string) => runLoginAction(accountId, "rebind")
+  };
+}

@@ -1,4 +1,12 @@
-import { createAccount, createMatrixJob, generateDraft, uploadImages } from "../../src/client/api";
+import {
+  checkAccountLogin,
+  createAccount,
+  createMatrixJob,
+  generateDraft,
+  openAccountLogin,
+  rebindAccountLogin,
+  uploadImages
+} from "../../src/client/api";
 
 describe("client API", () => {
   afterEach(() => {
@@ -24,7 +32,7 @@ describe("client API", () => {
     await generateDraft("五一去上海旅游", "auto");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/generate",
+      "http://127.0.0.1:4318/api/generate",
       expect.objectContaining({ method: "POST" })
     );
   });
@@ -47,7 +55,7 @@ describe("client API", () => {
 
     expect(result).toEqual(["/tmp/uploads/cover-cat.png", "/tmp/uploads/detail-dog.png"]);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/uploads/images",
+      "http://127.0.0.1:4318/api/uploads/images",
       expect.objectContaining({
         method: "POST",
         body: expect.any(FormData)
@@ -107,7 +115,7 @@ describe("client API", () => {
 
     expect(result.name).toBe("探店号 A");
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/accounts",
+      "http://127.0.0.1:4318/api/accounts",
       expect.objectContaining({ method: "POST" })
     );
   });
@@ -145,7 +153,71 @@ describe("client API", () => {
 
     expect(result.job.status).toBe("scheduled");
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/matrix-jobs",
+      "http://127.0.0.1:4318/api/matrix-jobs",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("opens, checks, and rebinds account login sessions through the matrix API", async () => {
+    const responseBody = {
+      id: "acc_1",
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      status: "active",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      persona: {
+        id: "persona_1",
+        accountId: "acc_1",
+        tone: "像本地闺蜜分享",
+        audience: "周末城市漫游人群",
+        styleRules: ["先给结论"],
+        bannedPhrases: ["全网最低价"],
+        tagPreferences: ["上海探店"],
+        promptTemplate: "先写体验，再写建议",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      latestCheck: {
+        id: "check_1",
+        accountId: "acc_1",
+        checkedAt: new Date().toISOString(),
+        status: "ok",
+        message: "已登录，可直接自动发布"
+      }
+    };
+
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify(responseBody), {
+        headers: { "Content-Type": "application/json" }
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const opened = await openAccountLogin("acc_1");
+    const checked = await checkAccountLogin("acc_1");
+    const rebound = await rebindAccountLogin("acc_1");
+
+    expect(opened.latestCheck?.status).toBe("ok");
+    expect(checked.latestCheck?.message).toBe("已登录，可直接自动发布");
+    expect(rebound.latestCheck?.accountId).toBe("acc_1");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:4318/api/accounts/acc_1/open-login",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:4318/api/accounts/acc_1/check-login",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "http://127.0.0.1:4318/api/accounts/acc_1/rebind-login",
       expect.objectContaining({ method: "POST" })
     );
   });

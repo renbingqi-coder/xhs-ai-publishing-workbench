@@ -119,6 +119,27 @@ export async function createAccount(input: SaveAccountRequest): Promise<AccountD
   return parseJson(response, accountDetailSchema);
 }
 
+export async function openAccountLogin(accountId: string): Promise<AccountDetail> {
+  const response = await fetch(apiUrl(`/api/accounts/${accountId}/open-login`), {
+    method: "POST"
+  });
+  return parseJson(response, accountDetailSchema);
+}
+
+export async function checkAccountLogin(accountId: string): Promise<AccountDetail> {
+  const response = await fetch(apiUrl(`/api/accounts/${accountId}/check-login`), {
+    method: "POST"
+  });
+  return parseJson(response, accountDetailSchema);
+}
+
+export async function rebindAccountLogin(accountId: string): Promise<AccountDetail> {
+  const response = await fetch(apiUrl(`/api/accounts/${accountId}/rebind-login`), {
+    method: "POST"
+  });
+  return parseJson(response, accountDetailSchema);
+}
+
 export async function createMatrixJob(input: CreateMatrixJobInput): Promise<MatrixJobCreationResult> {
   const response = await fetch(apiUrl("/api/matrix-jobs"), {
     method: "POST",

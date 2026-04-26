@@ -352,6 +352,19 @@ export async function launchPublisherContext(config: AppConfig, profileKey?: str
   return publisherContextPromises.get(profileDir) as Promise<BrowserContext>;
 }
 
+export async function closePublisherContext(config: AppConfig, profileKey?: string) {
+  const profileDir = resolveBrowserProfileDir(config, profileKey);
+  const pending = publisherContextPromises.get(profileDir);
+  const existing = publisherContexts.get(profileDir) ?? (pending ? await pending.catch(() => null) : null);
+
+  if (existing && !existing.isClosed()) {
+    await existing.close();
+  }
+
+  publisherContexts.delete(profileDir);
+  publisherContextPromises.delete(profileDir);
+}
+
 export async function preparePublish(
   draftId: string,
   repo: DraftRepository,

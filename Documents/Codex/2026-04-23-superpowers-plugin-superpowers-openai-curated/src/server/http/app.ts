@@ -24,11 +24,13 @@ export type AppDependencies = {
   createMatrixJob: (input: z.infer<typeof createMatrixJobSchema>) => Promise<unknown>;
   listMatrixJobItems: (matrixJobId: string) => unknown;
   listMatrixReviewQueue: () => unknown;
+  openAccountLogin: (accountId: string) => Promise<unknown>;
   approveMatrixItem: (itemId: string) => unknown;
   rejectMatrixItem: (itemId: string) => unknown;
   retryMatrixItem: (itemId: string) => unknown;
   listMatrixRuns: () => unknown;
   checkAccountLogin: (accountId: string) => Promise<unknown>;
+  rebindAccountLogin: (accountId: string) => Promise<unknown>;
   uploadImages: (files: Express.Multer.File[]) => Promise<string[]> | string[];
 };
 
@@ -137,6 +139,32 @@ export function createApp(deps: AppDependencies) {
         return;
       }
       const result = await deps.checkAccountLogin(req.params.id);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/accounts/:id/open-login", async (req, res, next) => {
+    try {
+      if (!deps.repo.getAccount(req.params.id)) {
+        res.status(404).json({ error: "Account not found" });
+        return;
+      }
+      const result = await deps.openAccountLogin(req.params.id);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/accounts/:id/rebind-login", async (req, res, next) => {
+    try {
+      if (!deps.repo.getAccount(req.params.id)) {
+        res.status(404).json({ error: "Account not found" });
+        return;
+      }
+      const result = await deps.rebindAccountLogin(req.params.id);
       res.json(result);
     } catch (error) {
       next(error);

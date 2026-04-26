@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type {
   AccountDetail,
+  AccountProfileCheck,
   Draft,
   GeneratedNote,
   MatrixJob,
@@ -8,6 +9,7 @@ import type {
   NoteTemplate
 } from "../shared/schemas";
 import {
+  checkAccountLogin,
   approveMatrixItem,
   createAccount,
   createMatrixJob,
@@ -16,8 +18,10 @@ import {
   listMatrixJobs,
   listMatrixReviewQueue,
   listMatrixRuns,
+  openAccountLogin,
   preparePublish,
   publishDraft,
+  rebindAccountLogin,
   saveDraft,
   uploadImages
 } from "./api";
@@ -66,6 +70,22 @@ function toDateTimeLocalValue(date = new Date()) {
   return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
+function describeLatestCheck(check: AccountProfileCheck | null) {
+  if (!check) {
+    return "未检查登录状态";
+  }
+
+  if (check.status === "ok") {
+    return "已登录";
+  }
+
+  if (check.status === "expired") {
+    return "登录失效";
+  }
+
+  return "待确认";
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>("single");
 
@@ -103,6 +123,7 @@ export default function App() {
   const [savingAccount, setSavingAccount] = useState(false);
   const [creatingMatrixJob, setCreatingMatrixJob] = useState(false);
   const [reviewActionId, setReviewActionId] = useState<string | null>(null);
+  const [accountActionKey, setAccountActionKey] = useState<string | null>(null);
 
   const [accountName, setAccountName] = useState("");
   const [profileKey, setProfileKey] = useState("");
@@ -381,6 +402,37 @@ export default function App() {
       setAccountMessage(error instanceof Error ? error.message : "账号保存失败");
     } finally {
       setSavingAccount(false);
+    }
+  }
+
+  function upsertAccountDetail(nextAccount: AccountDetail) {
+    setAccounts((current) => {
+      const remaining = current.filter((item) => item.id !== nextAccount.id);
+      return [nextAccount, ...remaining];
+    });
+    setAccountsLoaded(true);
+  }
+
+  async function handleAccountLoginAction(
+    accountId: string,
+    action: "open" | "check" | "rebind"
+  ) {
+    const actionKey = `${accountId}:${action}`;
+    setAccountActionKey(actionKey);
+    setAccountMessage("");
+    try {
+      const updated =
+        action === "open"
+          ? await openAccountLogin(accountId)
+          : action === "check"
+            ? await checkAccountLogin(accountId)
+            : await rebindAccountLogin(accountId);
+      upsertAccountDetail(updated);
+      setAccountMessage(updated.latestCheck?.message ?? "账号状态已更新");
+    } catch (error) {
+      setAccountMessage(error instanceof Error ? error.message : "账号登录操作失败");
+    } finally {
+      setAccountActionKey(null);
     }
   }
 
@@ -674,6 +726,34 @@ export default function App() {
                 </div>
                 <p>{account.persona?.tone ?? "未配置人设"}</p>
                 <p className="helper-text">Profile: {account.profileKey}</p>
+                <p className="helper-text">登录状态: {describeLatestCheck(account.latestCheck)}</p>
+                <p className="helper-text">{account.latestCheck?.message ?? "先打开登录窗口，完成这个账号的小红书登录。"}</p>
+                <div className="inline-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => handleAccountLoginAction(account.id, "open")}
+                    disabled={accountActionKey !== null}
+                  >
+                    {accountActionKey === `${account.id}:open` ? "打开中" : "打开登录窗口"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => handleAccountLoginAction(account.id, "check")}
+                    disabled={accountActionKey !== null}
+                  >
+                    {accountActionKey === `${account.id}:check` ? "检查中" : "检查登录状态"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => handleAccountLoginAction(account.id, "rebind")}
+                    disabled={accountActionKey !== null}
+                  >
+                    {accountActionKey === `${account.id}:rebind` ? "处理中" : "重新绑定登录态"}
+                  </button>
+                </div>
               </article>
             ))}
           </div>

@@ -7,7 +7,7 @@ type Deferred<T> = {
 };
 
 describe("App", () => {
-  const apiUrl = (path: string) => `http://127.0.0.1:4317${path}`;
+  const apiUrl = (path: string) => `http://127.0.0.1:4318${path}`;
 
   const generatedNote = {
     titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
@@ -848,5 +848,111 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "待审核" }));
     expect(await screen.findByText("五一上海两日游")).toBeInTheDocument();
+  });
+
+  it("manages account login actions from the account pool", async () => {
+    const baseAccount = {
+      id: "acc_1",
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      status: "active",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      persona: {
+        id: "persona_1",
+        accountId: "acc_1",
+        tone: "像本地闺蜜分享",
+        audience: "上海周末出门人群",
+        styleRules: ["先给结论"],
+        bannedPhrases: ["全网最低价"],
+        tagPreferences: ["上海探店"],
+        promptTemplate: "先写体验，再写建议",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      latestCheck: null
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([baseAccount], 200);
+        }
+        if (url === apiUrl("/api/accounts/acc_1/open-login") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              ...baseAccount,
+              latestCheck: {
+                id: "check_open",
+                accountId: "acc_1",
+                checkedAt: new Date().toISOString(),
+                status: "unknown",
+                message: "已打开登录窗口，请在浏览器中确认或完成登录"
+              }
+            },
+            200
+          );
+        }
+        if (url === apiUrl("/api/accounts/acc_1/check-login") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              ...baseAccount,
+              latestCheck: {
+                id: "check_ok",
+                accountId: "acc_1",
+                checkedAt: new Date().toISOString(),
+                status: "ok",
+                message: "已登录，可直接自动发布"
+              }
+            },
+            200
+          );
+        }
+        if (url === apiUrl("/api/accounts/acc_1/rebind-login") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              ...baseAccount,
+              latestCheck: {
+                id: "check_rebind",
+                accountId: "acc_1",
+                checkedAt: new Date().toISOString(),
+                status: "unknown",
+                message: "已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号"
+              }
+            },
+            200
+          );
+        }
+        if (url === apiUrl("/api/matrix-jobs")) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/matrix-review-queue")) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/matrix-runs")) {
+          return createJsonResponse([], 200);
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "账号池" }));
+    expect(await screen.findByText("探店号 A")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "打开登录窗口" }));
+    expect((await screen.findAllByText("已打开登录窗口，请在浏览器中确认或完成登录")).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "检查登录状态" }));
+    expect((await screen.findAllByText("已登录，可直接自动发布")).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "重新绑定登录态" }));
+    expect((await screen.findAllByText("已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号")).length).toBeGreaterThan(0);
   });
 });
