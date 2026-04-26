@@ -45,7 +45,19 @@ const saveAccountRequestSchema = upsertAccountSchema.extend({
 export function createApp(deps: AppDependencies) {
   const app = express();
   const upload = multer({ storage: multer.memoryStorage() });
-  app.use(cors({ origin: ["http://127.0.0.1:5173", "http://localhost:5173"] }));
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+
+        const isLocalDevOrigin = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+        callback(isLocalDevOrigin ? null : new Error("Origin not allowed"), isLocalDevOrigin);
+      }
+    })
+  );
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/api/health", (_req, res) => {

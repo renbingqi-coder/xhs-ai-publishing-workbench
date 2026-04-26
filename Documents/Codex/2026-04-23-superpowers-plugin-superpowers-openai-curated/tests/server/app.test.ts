@@ -60,6 +60,17 @@ describe("API", () => {
     expect(response.body.hashtags).toEqual(["通勤", "包包推荐"]);
   });
 
+  it("allows localhost tools on non-default dev ports through CORS", async () => {
+    const { app } = makeApp();
+
+    const response = await request(app)
+      .get("/api/accounts")
+      .set("Origin", "http://127.0.0.1:5174")
+      .expect(200);
+
+    expect(response.headers["access-control-allow-origin"]).toBe("http://127.0.0.1:5174");
+  });
+
   it("creates and lists drafts", async () => {
     const { app } = makeApp();
     const payload = {
