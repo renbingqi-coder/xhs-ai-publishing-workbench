@@ -13,6 +13,7 @@ describe("AI generator", () => {
     expect(prompt).toContain("<<TOPIC_END>>");
     expect(prompt).toContain("factChecks");
     expect(prompt).toContain("JSON");
+    expect(prompt).toContain("标题每个候选不超过20个字");
   });
 
   it("builds a persona-aware matrix prompt", () => {
@@ -36,6 +37,7 @@ describe("AI generator", () => {
     expect(prompt).toContain("闭眼冲");
     expect(prompt).toContain("先给路线，再给体验");
     expect(prompt).toContain("/tmp/a.png");
+    expect(prompt).toContain("标题每个候选不超过20个字");
   });
 
   it("parses valid model JSON", async () => {

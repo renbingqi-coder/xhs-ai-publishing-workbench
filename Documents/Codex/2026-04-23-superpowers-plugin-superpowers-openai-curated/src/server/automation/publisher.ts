@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import type { Draft } from "../../shared/schemas";
+import { normalizeXiaohongshuTitle } from "../../shared/title";
 import type { AppConfig } from "../config";
 import type { createDraftRepository } from "../drafts/draftRepository";
 import { creatorSelectors } from "./selectors";
@@ -172,6 +173,10 @@ function buildPublishDescription(draft: Draft) {
   return combined.length <= 1000 ? combined : combined.slice(0, 1000);
 }
 
+function getPublishTitle(draft: Draft) {
+  return normalizeXiaohongshuTitle(draft.selectedTitle);
+}
+
 async function captureFailureArtifacts(page: Page | null, draftId: string, config: AppConfig) {
   if (!page || page.isClosed()) {
     return null;
@@ -197,6 +202,27 @@ async function captureFailureArtifacts(page: Page | null, draftId: string, confi
 
 async function waitForEditor(page: Page) {
   await waitForAnySelector(page, [...creatorSelectors.title, ...creatorSelectors.body], 30_000);
+}
+
+async function waitForImageUploadsToFinish(page: Page, timeout = 120_000) {
+  const startedAt = Date.now();
+  let sawUploadingIndicator = false;
+
+  while (Date.now() - startedAt < timeout) {
+    const uploading = await hasVisible(page, creatorSelectors.imageUploading);
+    sawUploadingIndicator ||= uploading;
+
+    if (!uploading) {
+      if (!sawUploadingIndicator) {
+        return;
+      }
+      return;
+    }
+
+    await page.waitForTimeout(500);
+  }
+
+  throw new Error("Timed out waiting for image upload to finish");
 }
 
 async function waitForEnabled(page: Page, selectors: string[], timeout = 30_000) {
@@ -271,7 +297,7 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
   }
 
   const publishTitle = await firstVisible(page, creatorSelectors.publishTitle);
-  await publishTitle.fill(draft.selectedTitle);
+  await publishTitle.fill(getPublishTitle(draft));
 
   const publishBody = await firstVisible(page, creatorSelectors.publishBody).catch(async () => {
     if (!(await hasVisibleWithExactText(page, creatorSelectors.publishButton, "发布"))) {
@@ -290,9 +316,10 @@ async function clickPublishAndWaitForSuccess(page: Page) {
 
 export async function fillCreatorPage(page: Page, draft: Draft, options: FillCreatorPageOptions = {}) {
   const editorMode = await ensureEditorReady(page, draft);
+  const publishTitle = getPublishTitle(draft);
 
   const title = await firstVisible(page, creatorSelectors.title);
-  await title.fill(draft.selectedTitle);
+  await title.fill(publishTitle);
 
   const body = await firstVisible(page, creatorSelectors.body);
   await body.fill(draft.body);
@@ -303,6 +330,9 @@ export async function fillCreatorPage(page: Page, draft: Draft, options: FillCre
   }
 
   if (options.publish) {
+    if (editorMode === "standard" && draft.imagePaths.length > 0) {
+      await waitForImageUploadsToFinish(page);
+    }
     if (editorMode === "long-form") {
       await advanceLongFormToPublishPage(page, draft);
     }

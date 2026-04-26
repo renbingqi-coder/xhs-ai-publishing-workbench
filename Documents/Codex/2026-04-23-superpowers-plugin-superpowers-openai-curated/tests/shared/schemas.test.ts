@@ -69,6 +69,46 @@ describe("shared schemas", () => {
     expect(parsed.hashtags).toEqual(["通勤", "包包推荐"]);
   });
 
+  it("clamps generated and saved titles to the xiaohongshu 20-character limit", () => {
+    const generated = generatedNoteSchema.parse({
+      titleOptions: [
+        "五一南京特种兵攻略！3天2夜不踩雷路线冲呀",
+        "这个标题也要超过二十个字才行真的很长",
+        "标题3",
+        "标题4",
+        "标题5"
+      ],
+      body: "正文内容",
+      hashtags: ["通勤", "包包推荐"],
+      coverIdeas: ["封面放通勤场景"],
+      factChecks: ["确认价格和库存"],
+      template: "shopping"
+    });
+
+    const saved = upsertDraftSchema.parse({
+      topic: "春天通勤包推荐",
+      template: "auto",
+      selectedTitle: "五一南京特种兵攻略！3天2夜不踩雷路线冲呀",
+      titleOptions: [
+        "五一南京特种兵攻略！3天2夜不踩雷路线冲呀",
+        "这个标题也要超过二十个字才行真的很长",
+        "标题3",
+        "标题4",
+        "标题5"
+      ],
+      body: "正文",
+      hashtags: ["#通勤", "包包推荐"],
+      coverIdeas: ["封面建议"],
+      factChecks: ["确认容量描述"],
+      imagePaths: []
+    });
+
+    expect(Array.from(generated.titleOptions[0])).toHaveLength(20);
+    expect(Array.from(generated.titleOptions[1]).length).toBeLessThanOrEqual(20);
+    expect(Array.from(saved.selectedTitle)).toHaveLength(20);
+    expect(Array.from(saved.titleOptions[0])).toHaveLength(20);
+  });
+
   it("defaults omitted image paths to an empty array", () => {
     const parsed = upsertDraftSchema.parse(draftInputWithoutImagePaths);
 

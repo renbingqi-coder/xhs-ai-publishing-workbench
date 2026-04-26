@@ -8,6 +8,7 @@ import type {
   MatrixJobItemSummary,
   NoteTemplate
 } from "../shared/schemas";
+import { normalizeXiaohongshuTitle } from "../shared/title";
 import {
   checkAccountLogin,
   approveMatrixItem,
@@ -549,7 +550,7 @@ export default function App() {
               id="selected-title"
               value={selectedTitle}
               onChange={(event) => {
-                setSelectedTitle(event.target.value);
+                setSelectedTitle(normalizeXiaohongshuTitle(event.target.value));
                 markDraftDirty();
               }}
             />

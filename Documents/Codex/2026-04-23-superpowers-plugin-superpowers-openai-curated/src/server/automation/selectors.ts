@@ -60,6 +60,15 @@ export const creatorSelectors = {
   publishSuccess: [
     "text=发布成功"
   ],
+  imageUploading: [
+    "[data-testid='uploading-indicator']",
+    "[aria-busy='true']",
+    "text=上传中",
+    "text=正在上传",
+    "text=处理中",
+    "[class*='upload']:has-text('上传中')",
+    "[class*='progress']:has-text('上传')"
+  ],
   tags: ["input[aria-label='标签']", "input[placeholder*='标签']"],
   fileInput: ["input[type='file'][aria-label='图片上传']", "input[type='file']"]
 };

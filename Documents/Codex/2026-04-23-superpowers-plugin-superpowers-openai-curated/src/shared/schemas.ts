@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeXiaohongshuTitle, XIAOHONGSHU_TITLE_MAX_CHARS } from "./title";
 
 export const templateSchema = z.enum(["auto", "shopping", "local", "knowledge", "personal"]);
 export type NoteTemplate = z.infer<typeof templateSchema>;
@@ -17,6 +18,12 @@ export const automationRunStatusSchema = z.enum([
 export type AutomationRunStatus = z.infer<typeof automationRunStatusSchema>;
 
 const nonEmptyString = z.string().trim().min(1);
+const titleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value) => normalizeXiaohongshuTitle(value))
+  .pipe(z.string().min(1).max(XIAOHONGSHU_TITLE_MAX_CHARS));
 const optionalText = z.string().trim().default("");
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM");
 const isoDateTimeSchema = z.string().datetime({ offset: true });
@@ -30,7 +37,7 @@ export const hashtagSchema = z
   .pipe(z.string().min(1));
 
 export const generatedNoteSchema = z.object({
-  titleOptions: z.array(nonEmptyString).length(5),
+  titleOptions: z.array(titleSchema).length(5),
   body: nonEmptyString,
   hashtags: z.array(hashtagSchema).min(1).max(20),
   coverIdeas: z.array(nonEmptyString).min(1).max(5),
@@ -42,8 +49,8 @@ export type GeneratedNote = z.infer<typeof generatedNoteSchema>;
 export const upsertDraftSchema = z.object({
   topic: nonEmptyString,
   template: templateSchema,
-  selectedTitle: nonEmptyString,
-  titleOptions: z.array(nonEmptyString).length(5),
+  selectedTitle: titleSchema,
+  titleOptions: z.array(titleSchema).length(5),
   body: nonEmptyString,
   hashtags: z.array(hashtagSchema).min(1).max(20),
   coverIdeas: z.array(nonEmptyString).min(1).max(5),
