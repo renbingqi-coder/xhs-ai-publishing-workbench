@@ -118,6 +118,37 @@ async function hasVisible(page: Page, selectors: string[]) {
   return false;
 }
 
+async function firstVisibleWithExactText(page: Page, selectors: string[], expectedText: string) {
+  const normalizedExpectedText = expectedText.trim();
+
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let i = 0; i < count; i++) {
+      const candidate = locator.nth(i);
+      if (!(await candidate.isVisible())) {
+        continue;
+      }
+
+      const text = (await candidate.innerText().catch(() => "")).trim();
+      if (text === normalizedExpectedText) {
+        return candidate;
+      }
+    }
+  }
+
+  throw new Error(`Creator control not found: exact text "${normalizedExpectedText}" in ${selectors.join(", ")}`);
+}
+
+async function hasVisibleWithExactText(page: Page, selectors: string[], expectedText: string) {
+  try {
+    await firstVisibleWithExactText(page, selectors, expectedText);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function waitForAnySelector(page: Page, selectors: string[], timeout = 300_000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeout) {
@@ -181,6 +212,19 @@ async function waitForEnabled(page: Page, selectors: string[], timeout = 30_000)
   throw new Error(`Creator control is disabled: ${selectors.join(", ")}`);
 }
 
+async function waitForEnabledWithExactText(page: Page, selectors: string[], expectedText: string, timeout = 30_000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeout) {
+    const control = await firstVisibleWithExactText(page, selectors, expectedText);
+    if (await control.isEnabled()) {
+      return control;
+    }
+    await page.waitForTimeout(500);
+  }
+
+  throw new Error(`Creator control is disabled: exact text "${expectedText}" in ${selectors.join(", ")}`);
+}
+
 async function ensureEditorReady(page: Page, draft: Draft) {
   if (draft.imagePaths.length > 0) {
     const missing = draft.imagePaths.filter((imagePath) => !fs.existsSync(imagePath));
@@ -220,7 +264,7 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
 
   await waitForAnySelector(page, [...creatorSelectors.longFormNextStep, ...creatorSelectors.publishButton], 60_000);
 
-  if (!(await hasVisible(page, creatorSelectors.publishButton))) {
+  if (!(await hasVisibleWithExactText(page, creatorSelectors.publishButton, "发布"))) {
     const nextStepButton = await waitForEnabled(page, creatorSelectors.longFormNextStep, 60_000);
     await nextStepButton.click({ force: true });
     await waitForAnySelector(page, [...creatorSelectors.publishTitle, ...creatorSelectors.publishBody], 60_000);
@@ -230,7 +274,7 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
   await publishTitle.fill(draft.selectedTitle);
 
   const publishBody = await firstVisible(page, creatorSelectors.publishBody).catch(async () => {
-    if (!(await hasVisible(page, creatorSelectors.publishButton))) {
+    if (!(await hasVisibleWithExactText(page, creatorSelectors.publishButton, "发布"))) {
       throw new Error(`Creator control not found: ${creatorSelectors.publishBody.join(", ")}`);
     }
     return firstVisible(page, creatorSelectors.body);
@@ -239,7 +283,7 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
 }
 
 async function clickPublishAndWaitForSuccess(page: Page) {
-  const publishButton = await waitForEnabled(page, creatorSelectors.publishButton, 60_000);
+  const publishButton = await waitForEnabledWithExactText(page, creatorSelectors.publishButton, "发布", 60_000);
   await publishButton.click({ force: true });
   await waitForAnySelector(page, creatorSelectors.publishSuccess, 60_000);
 }

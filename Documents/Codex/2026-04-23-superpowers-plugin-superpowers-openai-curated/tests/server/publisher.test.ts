@@ -451,6 +451,7 @@ describe("publisher", () => {
     await page.setContent(`
       <html>
         <body>
+          <button type="button" data-testid="sidebar-publish">发布笔记</button>
           <div class="creator-tab" data-testid="long-form-tab">
             <span class="title">写长文</span>
           </div>
@@ -468,6 +469,11 @@ describe("publisher", () => {
           <script>
             window.publishClicked = 0;
             window.nextStepClicked = 0;
+            window.sidebarPublishClicked = 0;
+
+            document.querySelector("[data-testid='sidebar-publish']").addEventListener("click", () => {
+              window.sidebarPublishClicked += 1;
+            });
 
             document.querySelector("[data-testid='long-form-tab']").addEventListener("click", () => {
               document.querySelector("[data-testid='new-long-form']").style.display = "block";
@@ -530,6 +536,7 @@ describe("publisher", () => {
     );
     await expect(page.locator("[data-testid='publish-body']").textContent()).resolves.toContain("正文内容");
     await expect(page.locator("[data-testid='publish-body']").textContent()).resolves.toContain("#五一 #出行攻略");
+    await expect(page.evaluate(() => (window as { sidebarPublishClicked?: number }).sidebarPublishClicked)).resolves.toBe(0);
     await expect(page.evaluate(() => (window as { publishClicked?: number }).publishClicked)).resolves.toBe(1);
     await expect(page.locator("[data-testid='publish-success']").isVisible()).resolves.toBe(true);
 
