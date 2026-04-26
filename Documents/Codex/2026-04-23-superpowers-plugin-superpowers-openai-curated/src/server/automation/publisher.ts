@@ -251,6 +251,29 @@ async function waitForEnabledWithExactText(page: Page, selectors: string[], expe
   throw new Error(`Creator control is disabled: exact text "${expectedText}" in ${selectors.join(", ")}`);
 }
 
+async function dismissTransientComposerUi(page: Page) {
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.waitForTimeout(200);
+}
+
+async function waitForPublishCompletion(page: Page, timeout = 60_000) {
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < timeout) {
+    if (page.url().includes("/publish/success")) {
+      return true;
+    }
+
+    if (await hasVisible(page, creatorSelectors.publishSuccess)) {
+      return true;
+    }
+
+    await page.waitForTimeout(500);
+  }
+
+  return false;
+}
+
 async function ensureEditorReady(page: Page, draft: Draft) {
   if (draft.imagePaths.length > 0) {
     const missing = draft.imagePaths.filter((imagePath) => !fs.existsSync(imagePath));
@@ -309,9 +332,25 @@ async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
 }
 
 async function clickPublishAndWaitForSuccess(page: Page) {
-  const publishButton = await waitForEnabledWithExactText(page, creatorSelectors.publishButton, "发布", 60_000);
+  await dismissTransientComposerUi(page);
+
+  let publishButton = await waitForEnabledWithExactText(page, creatorSelectors.publishButton, "发布", 60_000);
   await publishButton.click({ force: true });
-  await waitForAnySelector(page, creatorSelectors.publishSuccess, 60_000);
+
+  if (await waitForPublishCompletion(page, 8_000)) {
+    return;
+  }
+
+  if (await hasVisibleWithExactText(page, creatorSelectors.publishButton, "发布")) {
+    await dismissTransientComposerUi(page);
+    publishButton = await waitForEnabledWithExactText(page, creatorSelectors.publishButton, "发布", 15_000);
+    await publishButton.click({ force: true });
+  }
+
+  const published = await waitForPublishCompletion(page, 60_000);
+  if (!published) {
+    throw new Error(`Publish did not complete after clicking 发布 | url=${page.url()}`);
+  }
 }
 
 export async function fillCreatorPage(page: Page, draft: Draft, options: FillCreatorPageOptions = {}) {

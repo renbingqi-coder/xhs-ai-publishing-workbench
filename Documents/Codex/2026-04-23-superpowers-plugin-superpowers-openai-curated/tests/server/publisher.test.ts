@@ -221,6 +221,73 @@ describe("publisher", () => {
     await page.close();
   }, 15_000);
 
+  it("retries the publish click when the first click does not leave the publish page", async () => {
+    const page = await context.newPage();
+    const imagePath = path.join(os.tmpdir(), "xhs-publisher-retry-publish-click.png");
+    fs.writeFileSync(imagePath, "fake-image");
+
+    await page.setContent(`
+      <html>
+        <body>
+          <button type="button" data-testid="image-tab">上传图文</button>
+          <input aria-label="图片上传" type="file" accept="image/*" data-testid="image-file" />
+          <input aria-label="标题" data-testid="title-visible" style="display:none" />
+          <input aria-label="标签" data-testid="tags-visible" style="display:none" />
+          <textarea aria-label="正文" data-testid="body-visible" style="display:none"></textarea>
+          <button type="button" data-testid="publish-button">发布</button>
+          <div data-testid="publish-success" style="display:none">发布成功</div>
+          <script>
+            window.publishClicked = 0;
+
+            const revealEditor = () => {
+              document.querySelector("[data-testid='title-visible']").style.display = "block";
+              document.querySelector("[data-testid='tags-visible']").style.display = "block";
+              document.querySelector("[data-testid='body-visible']").style.display = "block";
+            };
+
+            document.querySelector("[data-testid='image-file']").addEventListener("change", () => {
+              revealEditor();
+            });
+
+            document.querySelector("[data-testid='publish-button']").addEventListener("click", () => {
+              window.publishClicked += 1;
+              if (window.publishClicked < 2) {
+                return;
+              }
+              document.querySelector("[data-testid='publish-success']").style.display = "block";
+            });
+          </script>
+        </body>
+      </html>
+    `);
+
+    await fillCreatorPage(
+      page,
+      {
+        id: "draft_retry_publish_click",
+        topic: "五一去上海旅游",
+        template: "auto",
+        selectedTitle: "五一人少景美小众地",
+        titleOptions: ["五一人少景美小众地", "标题2", "标题3", "标题4", "标题5"],
+        body: "正文内容",
+        hashtags: ["上海", "五一攻略"],
+        coverIdeas: ["封面建议"],
+        factChecks: ["确认门票"],
+        imagePaths: [imagePath],
+        status: "ready",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      { publish: true }
+    );
+
+    await expect(page.evaluate(() => (window as { publishClicked?: number }).publishClicked)).resolves.toBe(2);
+    await expect(page.locator("[data-testid='publish-success']").isVisible()).resolves.toBe(true);
+
+    fs.unlinkSync(imagePath);
+    await page.close();
+  }, 20_000);
+
   it("switches to the image tab before uploading image drafts", async () => {
     const page = await context.newPage();
     const imagePath = path.join(os.tmpdir(), "xhs-publisher-tab-switch-test-image.png");
