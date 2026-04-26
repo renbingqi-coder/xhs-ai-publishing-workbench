@@ -3,13 +3,14 @@ import { z } from "zod";
 export const templateSchema = z.enum(["auto", "shopping", "local", "knowledge", "personal"]);
 export type NoteTemplate = z.infer<typeof templateSchema>;
 
-export const draftStatusSchema = z.enum(["draft", "ready", "filled", "failed"]);
+export const draftStatusSchema = z.enum(["draft", "ready", "filled", "published", "failed"]);
 export type DraftStatus = z.infer<typeof draftStatusSchema>;
 
 export const automationRunStatusSchema = z.enum([
   "started",
   "waiting_login",
   "filled",
+  "published",
   "failed",
   "cancelled"
 ]);

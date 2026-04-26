@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import type { Draft, GeneratedNote, NoteTemplate } from "../shared/schemas";
-import { generateDraft, preparePublish, saveDraft, uploadImages } from "./api";
+import { generateDraft, preparePublish, publishDraft, saveDraft, uploadImages } from "./api";
 
 const templates: Array<{ value: NoteTemplate; label: string }> = [
   { value: "auto", label: "自动" },
@@ -39,8 +39,10 @@ export default function App() {
   const [uploadingImages, setUploadingImages] = useState(false);
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
   const [preparingPublish, setPreparingPublish] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const preparingPublishRef = useRef(false);
+  const publishingRef = useRef(false);
   const draftVersionRef = useRef(0);
   const selectedImagePaths = parseImagePathLines(imagePaths);
 
@@ -50,7 +52,9 @@ export default function App() {
 
   function markDraftDirty() {
     setMessage((currentMessage) =>
-      currentMessage === "草稿已保存" || currentMessage.startsWith("已启动填充流程：")
+      currentMessage === "草稿已保存" ||
+      currentMessage.startsWith("已启动填充流程：") ||
+      currentMessage.startsWith("自动发布完成：")
         ? ""
         : currentMessage
     );
@@ -132,7 +136,7 @@ export default function App() {
   }
 
   async function handlePreparePublish() {
-    if (preparingPublishRef.current) {
+    if (preparingPublishRef.current || publishingRef.current) {
       return;
     }
     if (!generated) {
@@ -157,6 +161,35 @@ export default function App() {
     } finally {
       setPreparingPublish(false);
       preparingPublishRef.current = false;
+    }
+  }
+
+  async function handlePublish() {
+    if (preparingPublishRef.current || publishingRef.current) {
+      return;
+    }
+    if (!generated) {
+      setMessage("请先生成草稿");
+      return;
+    }
+
+    setPublishing(true);
+    publishingRef.current = true;
+    let requestDraftVersion = draftVersionRef.current;
+    try {
+      const draftToPublish = savedDraft ?? (await persistDraft({ showSavedMessage: false }));
+      requestDraftVersion = draftVersionRef.current;
+      const run = await publishDraft(draftToPublish.id);
+      if (requestDraftVersion === draftVersionRef.current) {
+        setMessage(`自动发布完成：${run.message}`);
+      }
+    } catch (error) {
+      if (requestDraftVersion === draftVersionRef.current) {
+        setMessage(error instanceof Error ? error.message : "自动发布失败");
+      }
+    } finally {
+      setPublishing(false);
+      publishingRef.current = false;
     }
   }
 
@@ -338,9 +371,16 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handlePreparePublish}
-                  disabled={!generated || preparingPublish}
+                  disabled={!generated || preparingPublish || publishing}
                 >
                   打开创作中心并填充
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  disabled={!generated || preparingPublish || publishing}
+                >
+                  {publishing ? "发布中" : "准备并发布"}
                 </button>
               </>
             ) : (

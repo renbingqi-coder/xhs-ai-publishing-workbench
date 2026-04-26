@@ -7,6 +7,9 @@ import type { createDraftRepository } from "../drafts/draftRepository";
 import { creatorSelectors } from "./selectors";
 
 type DraftRepository = ReturnType<typeof createDraftRepository>;
+type FillCreatorPageOptions = {
+  publish?: boolean;
+};
 
 let publisherContextPromise: Promise<BrowserContext> | null = null;
 let publisherContext: BrowserContext | null = null;
@@ -131,6 +134,13 @@ function formatTags(tags: string[]) {
   return tags.map((tag) => `#${tag.replace(/^#+/, "").trim()}`).join(" ");
 }
 
+function buildPublishDescription(draft: Draft) {
+  const body = draft.body.trim();
+  const tags = formatTags(draft.hashtags);
+  const combined = tags && !body.includes(tags) ? `${body}\n\n${tags}` : body;
+  return combined.length <= 1000 ? combined : combined.slice(0, 1000);
+}
+
 async function captureFailureArtifacts(page: Page | null, draftId: string, config: AppConfig) {
   if (!page || page.isClosed()) {
     return null;
@@ -158,6 +168,19 @@ async function waitForEditor(page: Page) {
   await waitForAnySelector(page, [...creatorSelectors.title, ...creatorSelectors.body], 30_000);
 }
 
+async function waitForEnabled(page: Page, selectors: string[], timeout = 30_000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeout) {
+    const control = await firstVisible(page, selectors);
+    if (await control.isEnabled()) {
+      return control;
+    }
+    await page.waitForTimeout(500);
+  }
+
+  throw new Error(`Creator control is disabled: ${selectors.join(", ")}`);
+}
+
 async function ensureEditorReady(page: Page, draft: Draft) {
   if (draft.imagePaths.length > 0) {
     const missing = draft.imagePaths.filter((imagePath) => !fs.existsSync(imagePath));
@@ -173,11 +196,11 @@ async function ensureEditorReady(page: Page, draft: Draft) {
     const fileInput = await firstPreferredFileInput(page, creatorSelectors.fileInput);
     await fileInput.setInputFiles(draft.imagePaths);
     await waitForEditor(page);
-    return;
+    return "standard";
   }
 
   if (await hasVisible(page, [...creatorSelectors.title, ...creatorSelectors.body])) {
-    return;
+    return "long-form";
   }
 
   const longFormTab = await firstVisible(page, creatorSelectors.longFormMode);
@@ -188,10 +211,36 @@ async function ensureEditorReady(page: Page, draft: Draft) {
     await createButton.click({ force: true });
   }
   await waitForEditor(page);
+  return "long-form";
 }
 
-export async function fillCreatorPage(page: Page, draft: Draft) {
-  await ensureEditorReady(page, draft);
+async function advanceLongFormToPublishPage(page: Page, draft: Draft) {
+  const formatButton = await waitForEnabled(page, creatorSelectors.longFormFormat);
+  await formatButton.click({ force: true });
+
+  await waitForAnySelector(page, [...creatorSelectors.longFormNextStep, ...creatorSelectors.publishButton], 60_000);
+
+  if (!(await hasVisible(page, creatorSelectors.publishButton))) {
+    const nextStepButton = await waitForEnabled(page, creatorSelectors.longFormNextStep, 60_000);
+    await nextStepButton.click({ force: true });
+    await waitForAnySelector(page, [...creatorSelectors.publishTitle, ...creatorSelectors.publishBody], 60_000);
+  }
+
+  const publishTitle = await firstVisible(page, creatorSelectors.publishTitle);
+  await publishTitle.fill(draft.selectedTitle);
+
+  const publishBody = await firstVisible(page, creatorSelectors.publishBody);
+  await publishBody.fill(buildPublishDescription(draft));
+}
+
+async function clickPublishAndWaitForSuccess(page: Page) {
+  const publishButton = await waitForEnabled(page, creatorSelectors.publishButton, 60_000);
+  await publishButton.click({ force: true });
+  await waitForAnySelector(page, creatorSelectors.publishSuccess, 60_000);
+}
+
+export async function fillCreatorPage(page: Page, draft: Draft, options: FillCreatorPageOptions = {}) {
+  const editorMode = await ensureEditorReady(page, draft);
 
   const title = await firstVisible(page, creatorSelectors.title);
   await title.fill(draft.selectedTitle);
@@ -202,6 +251,13 @@ export async function fillCreatorPage(page: Page, draft: Draft) {
   if (await hasVisible(page, creatorSelectors.tags)) {
     const tags = await firstVisible(page, creatorSelectors.tags);
     await tags.fill(formatTags(draft.hashtags));
+  }
+
+  if (options.publish) {
+    if (editorMode === "long-form") {
+      await advanceLongFormToPublishPage(page, draft);
+    }
+    await clickPublishAndWaitForSuccess(page);
   }
 }
 
@@ -262,6 +318,48 @@ export async function preparePublish(
     await fillCreatorPage(page, draft);
     repo.setDraftStatus(draft.id, "filled");
     return repo.createAutomationRun(draft.id, "filled", "Draft filled. Review the page before publishing.");
+  } catch (error) {
+    repo.setDraftStatus(draft.id, "failed");
+    const page = publisherContext && !publisherContext.isClosed()
+      ? publisherContext.pages().at(-1) ?? null
+      : null;
+    const debugArtifacts = await captureFailureArtifacts(page, draft.id, config);
+    const baseMessage = error instanceof Error ? error.message : "Publisher failed";
+    const message = debugArtifacts
+      ? `${baseMessage} | url=${debugArtifacts.url} | debug=${debugArtifacts.textPath}`
+      : baseMessage;
+    repo.createAutomationRun(draft.id, "failed", message);
+    throw error;
+  }
+}
+
+export async function publishDraft(
+  draftId: string,
+  repo: DraftRepository,
+  config: AppConfig
+) {
+  const draft = repo.getDraft(draftId);
+  if (!draft) {
+    throw new Error("Draft not found");
+  }
+
+  repo.createAutomationRun(draft.id, "started", "开始自动发布");
+
+  try {
+    const context = await launchPublisherContext(config);
+    const page = await context.newPage();
+
+    await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
+    repo.createAutomationRun(draft.id, "waiting_login", "If login is required, complete it in the browser");
+    await waitForAnySelector(page, [
+      ...creatorSelectors.title,
+      ...creatorSelectors.body,
+      ...creatorSelectors.fileInput,
+      ...creatorSelectors.longFormMode
+    ]);
+    await fillCreatorPage(page, draft, { publish: true });
+    repo.setDraftStatus(draft.id, "published");
+    return repo.createAutomationRun(draft.id, "published", "发布成功");
   } catch (error) {
     repo.setDraftStatus(draft.id, "failed");
     const page = publisherContext && !publisherContext.isClosed()

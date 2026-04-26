@@ -73,6 +73,7 @@ describe("shared schemas", () => {
       "started",
       "waiting_login",
       "filled",
+      "published",
       "failed",
       "cancelled"
     ]);
@@ -80,6 +81,6 @@ describe("shared schemas", () => {
 
   it("exposes stable enum values", () => {
     expect(templateSchema.options).toEqual(["auto", "shopping", "local", "knowledge", "personal"]);
-    expect(draftStatusSchema.options).toEqual(["draft", "ready", "filled", "failed"]);
+    expect(draftStatusSchema.options).toEqual(["draft", "ready", "filled", "published", "failed"]);
   });
 });

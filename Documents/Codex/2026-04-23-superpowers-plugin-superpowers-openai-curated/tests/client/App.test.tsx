@@ -235,6 +235,84 @@ describe("App", () => {
     expect(requestUrls).toContain(apiUrl("/api/drafts/draft_auto/prepare-publish"));
   });
 
+  it("auto-saves the current draft before publishing automatically", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        if (url === apiUrl("/api/generate")) {
+          return createJsonResponse(generatedNote, 200);
+        }
+        if (url === apiUrl("/api/drafts") && init?.method === "POST") {
+          return createJsonResponse({
+            id: "draft_publish_auto",
+            topic: "五一去上海旅游",
+            template: "auto",
+            selectedTitle: "标题4",
+            titleOptions: generatedNote.titleOptions,
+            body: "正文内容-自动发布版",
+            hashtags: ["上海", "五一", "攻略"],
+            coverIdeas: generatedNote.coverIdeas,
+            factChecks: generatedNote.factChecks,
+            imagePaths: ["/tmp/shanghai.png"],
+            status: "draft",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        if (
+          url === apiUrl("/api/drafts/draft_publish_auto/publish") &&
+          init?.method === "POST"
+        ) {
+          return createJsonResponse(
+            {
+              id: "run_publish_auto",
+              draftId: "draft_publish_auto",
+              status: "published",
+              message: "发布成功",
+              createdAt: new Date().toISOString()
+            },
+            202
+          );
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText("一句话主题"), {
+      target: { value: "五一去上海旅游" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+
+    expect(await screen.findByText("标题1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "标题4" }));
+    fireEvent.change(screen.getByLabelText("正文"), {
+      target: { value: "正文内容-自动发布版" }
+    });
+    fireEvent.change(screen.getByLabelText("标签"), {
+      target: { value: "上海 五一 攻略" }
+    });
+    fireEvent.change(screen.getByLabelText("图片路径，一行一个"), {
+      target: { value: "/tmp/shanghai.png" }
+    });
+
+    const publishButton = screen.getByRole("button", { name: "准备并发布" });
+    expect(publishButton).toBeEnabled();
+
+    fireEvent.click(publishButton);
+
+    await waitFor(() => {
+      expect(screen.getByText("自动发布完成：发布成功")).toBeInTheDocument();
+    });
+
+    const requestUrls = calls.map(([requestUrl]) => requestUrl);
+    expect(requestUrls).toContain(apiUrl("/api/drafts"));
+    expect(requestUrls).toContain(apiUrl("/api/drafts/draft_publish_auto/publish"));
+  });
+
   it("uploads selected local images and merges returned cache paths into the draft", async () => {
     const calls: Array<[string, RequestInit | undefined]> = [];
     vi.stubGlobal(

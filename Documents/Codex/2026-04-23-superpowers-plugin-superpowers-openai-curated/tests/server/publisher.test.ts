@@ -445,4 +445,90 @@ describe("publisher", () => {
 
     await page.close();
   }, 15_000);
+
+  it("advances long-form drafts to the publish page and clicks publish when requested", async () => {
+    const page = await context.newPage();
+    await page.setContent(`
+      <html>
+        <body>
+          <div class="creator-tab" data-testid="long-form-tab">
+            <span class="title">写长文</span>
+          </div>
+          <button type="button" data-testid="new-long-form" style="display:none">新的创作</button>
+          <input aria-label="标题" data-testid="editor-title" style="display:none" />
+          <textarea aria-label="正文" data-testid="editor-body" style="display:none"></textarea>
+          <button type="button" data-testid="format-button" style="display:none">一键排版</button>
+          <div data-testid="template-stage" style="display:none">
+            <button type="button" data-testid="next-step">下一步</button>
+          </div>
+          <input placeholder="填写标题会有更多赞哦" data-testid="publish-title" style="display:none" />
+          <textarea placeholder="输入正文描述，真诚有价值的分享予人温暖" data-testid="publish-body" style="display:none"></textarea>
+          <button type="button" data-testid="publish-button" style="display:none">发布</button>
+          <div data-testid="publish-success" style="display:none">发布成功</div>
+          <script>
+            window.publishClicked = 0;
+            window.nextStepClicked = 0;
+
+            document.querySelector("[data-testid='long-form-tab']").addEventListener("click", () => {
+              document.querySelector("[data-testid='new-long-form']").style.display = "block";
+            });
+
+            document.querySelector("[data-testid='new-long-form']").addEventListener("click", () => {
+              document.querySelector("[data-testid='editor-title']").style.display = "block";
+              document.querySelector("[data-testid='editor-body']").style.display = "block";
+              document.querySelector("[data-testid='format-button']").style.display = "block";
+            });
+
+            document.querySelector("[data-testid='format-button']").addEventListener("click", () => {
+              document.querySelector("[data-testid='template-stage']").style.display = "block";
+            });
+
+            document.querySelector("[data-testid='next-step']").addEventListener("click", () => {
+              window.nextStepClicked += 1;
+              document.querySelector("[data-testid='publish-title']").style.display = "block";
+              document.querySelector("[data-testid='publish-body']").style.display = "block";
+              document.querySelector("[data-testid='publish-button']").style.display = "block";
+            });
+
+            document.querySelector("[data-testid='publish-button']").addEventListener("click", () => {
+              window.publishClicked += 1;
+              document.querySelector("[data-testid='publish-success']").style.display = "block";
+            });
+          </script>
+        </body>
+      </html>
+    `);
+
+    await fillCreatorPage(
+      page,
+      {
+        id: "draft_publish_long_form",
+        topic: "五一出行",
+        template: "auto",
+        selectedTitle: "五一出行必备清单！这些坑我帮你踩过了",
+        titleOptions: ["五一出行必备清单！这些坑我帮你踩过了", "标题2", "标题3", "标题4", "标题5"],
+        body: "正文内容",
+        hashtags: ["五一", "出行攻略"],
+        coverIdeas: ["封面建议"],
+        factChecks: ["确认营业时间"],
+        imagePaths: [],
+        status: "ready",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      { publish: true }
+    );
+
+    await expect(page.evaluate(() => (window as { nextStepClicked?: number }).nextStepClicked)).resolves.toBe(1);
+    await expect(page.locator("[data-testid='publish-title']").inputValue()).resolves.toBe(
+      "五一出行必备清单！这些坑我帮你踩过了"
+    );
+    await expect(page.locator("[data-testid='publish-body']").inputValue()).resolves.toBe(
+      "正文内容\n\n#五一 #出行攻略"
+    );
+    await expect(page.evaluate(() => (window as { publishClicked?: number }).publishClicked)).resolves.toBe(1);
+    await expect(page.locator("[data-testid='publish-success']").isVisible()).resolves.toBe(true);
+
+    await page.close();
+  }, 15_000);
 });

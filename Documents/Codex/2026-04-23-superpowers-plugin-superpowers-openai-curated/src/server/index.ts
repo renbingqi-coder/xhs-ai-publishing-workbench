@@ -1,6 +1,6 @@
 import { getConfig } from "./config";
 import { createOpenAICompletionClient, generateNote } from "./ai/generator";
-import { preparePublish } from "./automation/publisher";
+import { preparePublish, publishDraft } from "./automation/publisher";
 import { createDraftRepository } from "./drafts/draftRepository";
 import { openDatabase } from "./db/connection";
 import { createApp } from "./http/app";
@@ -16,6 +16,7 @@ const app = createApp({
   repo,
   generator: (input) => generateNote(input, completionClient),
   preparePublish: (draftId) => preparePublish(draftId, repo, config),
+  publishDraft: (draftId) => publishDraft(draftId, repo, config),
   uploadImages: (files) => imageUploadStore.saveImages(files)
 });
 

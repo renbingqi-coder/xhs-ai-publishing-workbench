@@ -16,6 +16,7 @@ export type AppDependencies = {
   repo: DraftRepository;
   generator: (input: { topic: string; template: z.infer<typeof templateSchema> }) => Promise<GeneratedNote>;
   preparePublish: (draftId: string) => Promise<unknown>;
+  publishDraft: (draftId: string) => Promise<unknown>;
   uploadImages: (files: Express.Multer.File[]) => Promise<string[]> | string[];
 };
 
@@ -101,6 +102,19 @@ export function createApp(deps: AppDependencies) {
         return;
       }
       const run = await deps.preparePublish(req.params.id);
+      res.status(202).json(run);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/drafts/:id/publish", async (req, res, next) => {
+    try {
+      if (!deps.repo.getDraft(req.params.id)) {
+        res.status(404).json({ error: "Draft not found" });
+        return;
+      }
+      const run = await deps.publishDraft(req.params.id);
       res.status(202).json(run);
     } catch (error) {
       next(error);

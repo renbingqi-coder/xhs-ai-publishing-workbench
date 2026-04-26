@@ -20,6 +20,8 @@ function makeApp() {
     }),
     preparePublish: async (draftId: string) =>
       repo.createAutomationRun(draftId, "started", "Opening creator center"),
+    publishDraft: async (draftId: string) =>
+      repo.createAutomationRun(draftId, "published", "发布成功"),
     uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
   });
   return { app, repo };
@@ -81,6 +83,31 @@ describe("API", () => {
       .expect(202);
 
     expect(run.body.status).toBe("started");
+  });
+
+  it("publishes an existing draft", async () => {
+    const { app } = makeApp();
+    const created = await request(app)
+      .post("/api/drafts")
+      .send({
+        topic: "春天通勤包推荐",
+        template: "auto",
+        selectedTitle: "标题1",
+        titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
+        body: "正文内容",
+        hashtags: ["通勤"],
+        coverIdeas: ["封面建议"],
+        factChecks: ["确认价格"],
+        imagePaths: []
+      })
+      .expect(201);
+
+    const run = await request(app)
+      .post(`/api/drafts/${created.body.id}/publish`)
+      .expect(202);
+
+    expect(run.body.status).toBe("published");
+    expect(run.body.message).toBe("发布成功");
   });
 
   it("uploads local images into the local cache directory", async () => {

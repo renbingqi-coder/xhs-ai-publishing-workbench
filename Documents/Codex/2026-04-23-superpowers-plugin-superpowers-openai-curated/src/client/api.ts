@@ -71,6 +71,13 @@ export async function preparePublish(draftId: string): Promise<AutomationRun> {
   return parseJson(response, automationRunSchema);
 }
 
+export async function publishDraft(draftId: string): Promise<AutomationRun> {
+  const response = await fetch(apiUrl(`/api/drafts/${draftId}/publish`), {
+    method: "POST"
+  });
+  return parseJson(response, automationRunSchema);
+}
+
 export async function uploadImages(files: File[]): Promise<string[]> {
   const body = new FormData();
   files.forEach((file) => body.append("images", file));
