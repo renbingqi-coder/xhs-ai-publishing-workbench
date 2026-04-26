@@ -56,6 +56,12 @@
 
 - 技术总览（架构图、运行链路图、数据模型、关键接口、排查入口）：
   [docs/architecture/technical-overview.md](/Users/bytedance/.config/superpowers/worktrees/bytedance/xhs-matrix-publishing-center/Documents/Codex/2026-04-23-superpowers-plugin-superpowers-openai-curated/docs/architecture/technical-overview.md)
+- 这份总览里已经包含：
+  - 单条发布链路
+  - 矩阵调度链路
+  - 账号池 / `Profile Key` 机制
+  - 本地目录结构
+  - 运行手册与扩展指南
 
 ## 边界
 
