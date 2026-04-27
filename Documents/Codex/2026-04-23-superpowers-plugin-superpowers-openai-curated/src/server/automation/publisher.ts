@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { chromium, type BrowserContext, type Page } from "playwright";
+import type { BrowserContext, Page } from "playwright";
 import type { Draft } from "../../shared/schemas";
 import { normalizeXiaohongshuTitle } from "../../shared/title";
 import type { AppConfig } from "../config";
@@ -14,6 +14,22 @@ type FillCreatorPageOptions = {
 
 const publisherContextPromises = new Map<string, Promise<BrowserContext>>();
 const publisherContexts = new Map<string, BrowserContext>();
+let playwrightModulePromise: Promise<typeof import("playwright")> | null = null;
+
+async function getPlaywright() {
+  if (!playwrightModulePromise) {
+    playwrightModulePromise = import("playwright").catch((error) => {
+      playwrightModulePromise = null;
+      const message = error instanceof Error ? error.message : "Unknown error";
+      throw new Error(
+        `Playwright is unavailable in this environment: ${message}. ` +
+          "Install Playwright and its runtime dependencies before using browser automation."
+      );
+    });
+  }
+
+  return playwrightModulePromise;
+}
 
 async function firstVisible(page: Page, selectors: string[]) {
   const viewport = page.viewportSize();
@@ -397,6 +413,7 @@ export async function launchPublisherContext(config: AppConfig, profileKey?: str
 
   if (!publisherContextPromises.has(profileDir)) {
     const contextPromise = (async () => {
+      const { chromium } = await getPlaywright();
       fs.mkdirSync(profileDir, { recursive: true });
       const context = await chromium.launchPersistentContext(profileDir, {
         headless: false,

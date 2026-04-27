@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "dotenv/config.js";
 import path from "node:path";
 
 export type AppConfig = {
