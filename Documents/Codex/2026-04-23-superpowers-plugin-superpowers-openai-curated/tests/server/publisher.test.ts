@@ -23,9 +23,11 @@ describe("publisher", () => {
     const profileDir = resolveBrowserProfileDir(
       {
         port: 4317,
+        host: "127.0.0.1",
         databasePath: "/tmp/test.db",
         uploadsDir: "/tmp/uploads",
         debugDir: "/tmp/debug",
+        frontendDistDir: undefined,
         browserProfileDir: "/tmp/browser-profile",
         browserProfileRootDir: "/tmp/browser-profile",
         matrixSchedulerIntervalMs: 30_000,

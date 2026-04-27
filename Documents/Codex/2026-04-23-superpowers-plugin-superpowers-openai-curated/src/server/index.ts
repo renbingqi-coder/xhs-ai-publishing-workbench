@@ -24,6 +24,7 @@ const matrixScheduler = createMatrixScheduler({
 });
 
 const app = createApp({
+  frontendDistDir: config.frontendDistDir,
   repo,
   generator: (input) => generateNote(input, completionClient),
   preparePublish: (draftId, profileKey) => preparePublish(draftId, repo, config, profileKey),
@@ -41,8 +42,8 @@ const app = createApp({
   uploadImages: (files) => imageUploadStore.saveImages(files)
 });
 
-app.listen(config.port, "127.0.0.1", () => {
-  console.log(`Workbench API listening on http://127.0.0.1:${config.port}`);
+app.listen(config.port, config.host, () => {
+  console.log(`Workbench API listening on http://${config.host}:${config.port}`);
 });
 
 matrixScheduler.start();

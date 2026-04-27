@@ -133,9 +133,11 @@ describe("AI generator", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const config: AppConfig = {
       port: 4317,
+      host: "127.0.0.1",
       databasePath: "/tmp/test.db",
       uploadsDir: "/tmp/uploads",
       debugDir: "/tmp/debug",
+      frontendDistDir: undefined,
       browserProfileDir: "/tmp/profile",
       browserProfileRootDir: "/tmp/profile",
       matrixSchedulerIntervalMs: 30_000,

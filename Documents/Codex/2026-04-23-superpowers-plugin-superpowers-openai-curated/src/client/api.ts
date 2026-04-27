@@ -49,12 +49,30 @@ async function parseJson<T>(response: Response, parser: { parse(value: unknown):
   return parser.parse(data);
 }
 
-const defaultApiBaseUrl = "http://127.0.0.1:4317";
+const defaultDevApiBaseUrl = "http://127.0.0.1:4317";
+type ApiRuntimeEnv = {
+  DEV: boolean;
+  VITE_API_BASE_URL?: string;
+};
+
+export function resolveApiBaseUrl(
+  env: ApiRuntimeEnv = import.meta.env,
+  currentLocation: Pick<Location, "origin"> | URL | undefined = globalThis.location
+) {
+  const configuredBaseUrl = env.VITE_API_BASE_URL?.trim();
+  if (configuredBaseUrl) {
+    return configuredBaseUrl.replace(/\/$/, "");
+  }
+
+  if (env.DEV) {
+    return defaultDevApiBaseUrl;
+  }
+
+  return currentLocation?.origin ?? "";
+}
 
 function apiUrl(path: string) {
-  const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
-  const baseUrl =
-    configuredBaseUrl === undefined ? defaultApiBaseUrl : configuredBaseUrl.replace(/\/$/, "");
+  const baseUrl = resolveApiBaseUrl();
   return `${baseUrl}${path}`;
 }
 

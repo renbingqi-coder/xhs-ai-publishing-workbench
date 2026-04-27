@@ -1,6 +1,8 @@
 import cors from "cors";
 import express from "express";
 import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import {
   accountStatusSchema,
@@ -18,6 +20,7 @@ import type { createDraftRepository } from "../drafts/draftRepository";
 type DraftRepository = ReturnType<typeof createDraftRepository>;
 
 export type AppDependencies = {
+  frontendDistDir?: string;
   repo: DraftRepository;
   generator: (input: { topic: string; template: z.infer<typeof templateSchema> }) => Promise<GeneratedNote>;
   preparePublish: (draftId: string, profileKey?: string) => Promise<unknown>;
@@ -331,6 +334,13 @@ export function createApp(deps: AppDependencies) {
   app.get("/api/matrix-runs", (_req, res) => {
     res.json(deps.listMatrixRuns());
   });
+
+  if (deps.frontendDistDir && fs.existsSync(path.join(deps.frontendDistDir, "index.html"))) {
+    app.use(express.static(deps.frontendDistDir));
+    app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => {
+      res.sendFile(path.join(deps.frontendDistDir!, "index.html"));
+    });
+  }
 
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (error instanceof z.ZodError) {

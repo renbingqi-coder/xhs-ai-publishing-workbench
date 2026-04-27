@@ -6,6 +6,7 @@ import {
   openAccountLogin,
   preparePublish,
   publishDraft,
+  resolveApiBaseUrl,
   rebindAccountLogin,
   uploadImages
 } from "../../src/client/api";
@@ -37,6 +38,15 @@ describe("client API", () => {
       "http://127.0.0.1:4318/api/generate",
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("falls back to the current origin in production when no API base is configured", () => {
+    expect(
+      resolveApiBaseUrl(
+        { DEV: false, VITE_API_BASE_URL: "" },
+        new URL("http://203.0.113.10:4318")
+      )
+    ).toBe("http://203.0.113.10:4318");
   });
 
   it("uploads selected images to the local upload endpoint", async () => {

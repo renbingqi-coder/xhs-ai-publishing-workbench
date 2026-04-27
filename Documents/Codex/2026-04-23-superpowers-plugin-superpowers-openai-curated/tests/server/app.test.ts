@@ -1,11 +1,14 @@
 import Database from "better-sqlite3";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import request from "supertest";
 import { createApp } from "../../src/server/http/app";
 import { migrate } from "../../src/server/db/connection";
 import { createDraftRepository } from "../../src/server/drafts/draftRepository";
 import { createMatrixService } from "../../src/server/matrix/service";
 
-function makeApp() {
+function makeApp(options?: { frontendDistDir?: string }) {
   const db = new Database(":memory:");
   migrate(db);
   const repo = createDraftRepository(db);
@@ -36,6 +39,7 @@ function makeApp() {
   }
 
   const app = createApp({
+    frontendDistDir: options?.frontendDistDir,
     repo,
     generator: async () => ({
       titleOptions: ["标题1", "标题2", "标题3", "标题4", "标题5"],
@@ -99,6 +103,16 @@ describe("API", () => {
       .expect(200);
 
     expect(response.headers["access-control-allow-origin"]).toBe("http://127.0.0.1:5174");
+  });
+
+  it("serves the built frontend when a dist directory is configured", async () => {
+    const frontendDistDir = fs.mkdtempSync(path.join(os.tmpdir(), "xhs-dist-"));
+    fs.writeFileSync(path.join(frontendDistDir, "index.html"), "<!doctype html><html><body>prod app</body></html>");
+    const { app } = makeApp({ frontendDistDir });
+
+    const response = await request(app).get("/").expect(200);
+
+    expect(response.text).toContain("prod app");
   });
 
   it("creates and lists drafts", async () => {

@@ -3,9 +3,11 @@ import path from "node:path";
 
 export type AppConfig = {
   port: number;
+  host: string;
   databasePath: string;
   uploadsDir: string;
   debugDir: string;
+  frontendDistDir?: string;
   browserProfileDir: string;
   browserProfileRootDir: string;
   matrixSchedulerIntervalMs: number;
@@ -32,9 +34,11 @@ export function getConfig(env = process.env): AppConfig {
 
   return {
     port: parsedPort,
+    host: env.HOST?.trim() || "127.0.0.1",
     databasePath: path.resolve(env.DATABASE_PATH ?? "./data/workbench.sqlite"),
     uploadsDir: path.resolve(env.UPLOADS_DIR ?? "./data/uploads"),
     debugDir: path.resolve(env.DEBUG_DIR ?? "./data/debug"),
+    frontendDistDir: env.FRONTEND_DIST_DIR?.trim() ? path.resolve(env.FRONTEND_DIST_DIR) : undefined,
     browserProfileDir: browserProfileRootDir,
     browserProfileRootDir,
     matrixSchedulerIntervalMs: parsedSchedulerInterval,
