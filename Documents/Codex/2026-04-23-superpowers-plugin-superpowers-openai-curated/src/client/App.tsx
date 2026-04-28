@@ -858,6 +858,11 @@ export default function App() {
                 <p className="helper-text">Profile: {account.profileKey}</p>
                 <p className="helper-text">登录状态: {describeLatestCheck(account.latestCheck)}</p>
                 <p className="helper-text">{account.latestCheck?.message ?? "先打开登录窗口，完成这个账号的小红书登录。"}</p>
+                {account.loginPreview && (
+                  <div className="login-preview">
+                    <img src={account.loginPreview.imageDataUrl} alt={`${account.name} 登录预览`} />
+                  </div>
+                )}
                 <div className="inline-actions">
                   <button
                     type="button"

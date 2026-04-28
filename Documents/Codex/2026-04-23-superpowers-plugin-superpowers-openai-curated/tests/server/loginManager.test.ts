@@ -1,0 +1,66 @@
+import Database from "better-sqlite3";
+import { Buffer } from "node:buffer";
+import { vi } from "vitest";
+
+import { createAccountLoginManager } from "../../src/server/accounts/loginManager";
+import { migrate } from "../../src/server/db/connection";
+import { createDraftRepository } from "../../src/server/drafts/draftRepository";
+import { launchPublisherContext } from "../../src/server/automation/publisher";
+import type { AppConfig } from "../../src/server/config";
+
+vi.mock("../../src/server/automation/publisher", () => ({
+  launchPublisherContext: vi.fn(),
+  closePublisherContext: vi.fn()
+}));
+
+describe("createAccountLoginManager", () => {
+  it("returns a login preview screenshot when the account needs login", async () => {
+    const db = new Database(":memory:");
+    migrate(db);
+    const repo = createDraftRepository(db);
+    const account = repo.createAccount({
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "auto",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: ""
+    });
+
+    const page = {
+      goto: vi.fn(),
+      locator: vi.fn(() => ({
+        count: vi.fn(async () => 0)
+      })),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("login-preview"))
+    };
+    vi.mocked(launchPublisherContext).mockResolvedValue({
+      newPage: vi.fn(async () => page)
+    } as never);
+
+    const manager = createAccountLoginManager(repo, {
+      port: 4317,
+      host: "127.0.0.1",
+      databasePath: ":memory:",
+      uploadsDir: "/tmp/uploads",
+      debugDir: "/tmp/debug",
+      browserProfileDir: "/tmp/browser-profile",
+      browserProfileRootDir: "/tmp/browser-profile",
+      browserHeadless: true,
+      matrixSchedulerIntervalMs: 30_000,
+      creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
+      openaiApiKey: "",
+      openaiBaseUrl: "https://api.deepseek.com/v1",
+      openaiModel: "deepseek-chat"
+    } as AppConfig);
+
+    const result = await manager.openLogin(account.id);
+
+    expect(result.latestCheck?.status).toBe("expired");
+    expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
+      `data:image/png;base64,${Buffer.from("login-preview").toString("base64")}`
+    );
+  });
+});

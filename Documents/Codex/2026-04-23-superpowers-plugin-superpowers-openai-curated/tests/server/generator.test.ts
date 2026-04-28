@@ -140,6 +140,7 @@ describe("AI generator", () => {
       frontendDistDir: undefined,
       browserProfileDir: "/tmp/profile",
       browserProfileRootDir: "/tmp/profile",
+      browserHeadless: false,
       matrixSchedulerIntervalMs: 30_000,
       creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
       openaiApiKey: "",

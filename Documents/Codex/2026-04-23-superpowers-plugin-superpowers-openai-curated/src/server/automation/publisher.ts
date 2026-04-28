@@ -416,7 +416,7 @@ export async function launchPublisherContext(config: AppConfig, profileKey?: str
       const { chromium } = await getPlaywright();
       fs.mkdirSync(profileDir, { recursive: true });
       const context = await chromium.launchPersistentContext(profileDir, {
-        headless: false,
+        headless: config.browserHeadless ?? false,
         viewport: { width: 1440, height: 960 }
       });
       publisherContexts.set(profileDir, context);

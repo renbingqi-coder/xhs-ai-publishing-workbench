@@ -30,6 +30,7 @@ describe("publisher", () => {
         frontendDistDir: undefined,
         browserProfileDir: "/tmp/browser-profile",
         browserProfileRootDir: "/tmp/browser-profile",
+        browserHeadless: false,
         matrixSchedulerIntervalMs: 30_000,
         creatorUrl: "https://creator.xiaohongshu.com/publish/publish",
         openaiApiKey: "",

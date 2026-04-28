@@ -147,9 +147,17 @@ export const accountProfileCheckSchema = z.object({
 });
 export type AccountProfileCheck = z.infer<typeof accountProfileCheckSchema>;
 
+export const loginPreviewSchema = z.object({
+  imageDataUrl: nonEmptyString,
+  capturedAt: nonEmptyString,
+  pageUrl: z.string()
+});
+export type LoginPreview = z.infer<typeof loginPreviewSchema>;
+
 export const accountDetailSchema = accountSchema.extend({
   persona: accountPersonaSchema.nullable(),
-  latestCheck: accountProfileCheckSchema.nullable()
+  latestCheck: accountProfileCheckSchema.nullable(),
+  loginPreview: loginPreviewSchema.nullable().optional()
 });
 export type AccountDetail = z.infer<typeof accountDetailSchema>;
 

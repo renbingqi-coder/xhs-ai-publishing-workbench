@@ -1016,6 +1016,11 @@ describe("App", () => {
                 checkedAt: new Date().toISOString(),
                 status: "unknown",
                 message: "已打开登录窗口，请在浏览器中确认或完成登录"
+              },
+              loginPreview: {
+                imageDataUrl: "data:image/png;base64,bG9naW4=",
+                capturedAt: new Date().toISOString(),
+                pageUrl: "https://creator.xiaohongshu.com/login"
               }
             },
             200
@@ -1071,6 +1076,10 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "打开登录窗口" }));
     expect((await screen.findAllByText("已打开登录窗口，请在浏览器中确认或完成登录")).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("img", { name: "探店号 A 登录预览" })).toHaveAttribute(
+      "src",
+      "data:image/png;base64,bG9naW4="
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "检查登录状态" }));
     expect((await screen.findAllByText("已登录，可直接自动发布")).length).toBeGreaterThan(0);

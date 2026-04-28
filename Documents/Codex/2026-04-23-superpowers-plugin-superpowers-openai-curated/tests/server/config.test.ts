@@ -44,4 +44,12 @@ describe("getConfig", () => {
     expect(config.host).toBe("0.0.0.0");
     expect(config.frontendDistDir?.endsWith("/dist")).toBe(true);
   });
+
+  it("enables headless browser automation for remote deployments", () => {
+    const config = getConfig({
+      BROWSER_HEADLESS: "true"
+    } as NodeJS.ProcessEnv);
+
+    expect(config.browserHeadless).toBe(true);
+  });
 });

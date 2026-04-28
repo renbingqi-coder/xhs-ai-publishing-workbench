@@ -1,4 +1,4 @@
-import type { AccountDetail, AccountProfileCheckStatus } from "../../shared/schemas";
+import type { AccountDetail, AccountProfileCheckStatus, LoginPreview } from "../../shared/schemas";
 import type { Page } from "playwright";
 import { launchPublisherContext, closePublisherContext } from "../automation/publisher";
 import { creatorSelectors } from "../automation/selectors";
@@ -88,7 +88,24 @@ function messageForAction(action: LoginAction, status: AccountProfileCheckStatus
   return "已打开登录窗口，请在浏览器中确认或完成登录";
 }
 
-function buildAccountDetail(repo: DraftRepository, accountId: string): AccountDetail {
+async function captureLoginPreview(page: Page): Promise<LoginPreview | null> {
+  try {
+    const screenshot = await page.screenshot({ type: "png", fullPage: false });
+    return {
+      imageDataUrl: `data:image/png;base64,${screenshot.toString("base64")}`,
+      capturedAt: new Date().toISOString(),
+      pageUrl: page.url()
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildAccountDetail(
+  repo: DraftRepository,
+  accountId: string,
+  loginPreview?: LoginPreview | null
+): AccountDetail {
   const account = repo.getAccount(accountId);
   if (!account) {
     throw new Error("Account not found");
@@ -97,7 +114,8 @@ function buildAccountDetail(repo: DraftRepository, accountId: string): AccountDe
   return {
     ...account,
     persona: repo.getAccountPersona(account.id),
-    latestCheck: repo.listAccountProfileChecks(account.id)[0] ?? null
+    latestCheck: repo.listAccountProfileChecks(account.id)[0] ?? null,
+    loginPreview
   };
 }
 
@@ -132,10 +150,11 @@ export function createAccountLoginManager(repo: DraftRepository, config: AppConf
 
     await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
     const status = await detectLoginState(page);
+    const loginPreview = status === "ok" ? null : await captureLoginPreview(page);
     const message = messageForAction(action, status);
     repo.recordAccountProfileCheck(account.id, status, message);
     syncAccountStatus(repo, account.id, status);
-    return buildAccountDetail(repo, account.id);
+    return buildAccountDetail(repo, account.id, loginPreview);
   }
 
   return {

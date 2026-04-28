@@ -10,12 +10,29 @@ export type AppConfig = {
   frontendDistDir?: string;
   browserProfileDir: string;
   browserProfileRootDir: string;
+  browserHeadless: boolean;
   matrixSchedulerIntervalMs: number;
   creatorUrl: string;
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
 };
+
+function parseBooleanEnv(name: string, value: string | undefined, defaultValue: boolean) {
+  if (value === undefined) {
+    return defaultValue;
+  }
+
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) {
+    return true;
+  }
+  if (["0", "false", "no", "off"].includes(normalized)) {
+    return false;
+  }
+
+  throw new Error(`Invalid ${name}: ${value}. Expected true or false.`);
+}
 
 export function getConfig(env = process.env): AppConfig {
   const parsedPort = Number(env.PORT ?? 4317);
@@ -41,6 +58,7 @@ export function getConfig(env = process.env): AppConfig {
     frontendDistDir: env.FRONTEND_DIST_DIR?.trim() ? path.resolve(env.FRONTEND_DIST_DIR) : undefined,
     browserProfileDir: browserProfileRootDir,
     browserProfileRootDir,
+    browserHeadless: parseBooleanEnv("BROWSER_HEADLESS", env.BROWSER_HEADLESS, false),
     matrixSchedulerIntervalMs: parsedSchedulerInterval,
     creatorUrl: env.XHS_CREATOR_URL ?? "https://creator.xiaohongshu.com/publish/publish",
     openaiApiKey: env.OPENAI_API_KEY ?? "",
