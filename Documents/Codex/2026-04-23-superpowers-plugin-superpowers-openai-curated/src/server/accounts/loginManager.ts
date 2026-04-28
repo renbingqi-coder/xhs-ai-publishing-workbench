@@ -6,6 +6,10 @@ import type { AppConfig } from "../config";
 import type { createDraftRepository } from "../drafts/draftRepository";
 
 type DraftRepository = ReturnType<typeof createDraftRepository>;
+type LoginPageSession = {
+  page: Page;
+  navigated: boolean;
+};
 
 const creatorReadySelectors = [
   ...creatorSelectors.imageMode,
@@ -144,6 +148,21 @@ function syncAccountStatus(repo: DraftRepository, accountId: string, status: Acc
 }
 
 export function createAccountLoginManager(repo: DraftRepository, config: AppConfig) {
+  const loginPageSessions = new Map<string, LoginPageSession>();
+
+  async function getLoginPage(profileKey: string) {
+    const existing = loginPageSessions.get(profileKey);
+    if (existing && !existing.page.isClosed()) {
+      return existing;
+    }
+
+    const context = await launchPublisherContext(config, profileKey);
+    const page = await context.newPage();
+    const session = { page, navigated: false };
+    loginPageSessions.set(profileKey, session);
+    return session;
+  }
+
   async function runLoginAction(accountId: string, action: LoginAction): Promise<AccountDetail> {
     const account = repo.getAccount(accountId);
     if (!account) {
@@ -151,13 +170,17 @@ export function createAccountLoginManager(repo: DraftRepository, config: AppConf
     }
 
     if (action === "rebind") {
+      loginPageSessions.delete(account.profileKey);
       await closePublisherContext(config, account.profileKey);
     }
 
-    const context = await launchPublisherContext(config, account.profileKey);
-    const page = await context.newPage();
+    const session = await getLoginPage(account.profileKey);
+    const { page } = session;
 
-    await navigateToCreator(page, config.creatorUrl);
+    if (!session.navigated || action === "open" || action === "rebind") {
+      await navigateToCreator(page, config.creatorUrl);
+      session.navigated = true;
+    }
     const status = await detectLoginState(page);
     const loginPreview = status === "ok" ? null : await captureLoginPreview(page);
     const message = messageForAction(action, status);
