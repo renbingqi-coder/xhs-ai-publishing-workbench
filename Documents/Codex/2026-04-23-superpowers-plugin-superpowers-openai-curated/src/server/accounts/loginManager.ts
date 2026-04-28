@@ -101,6 +101,15 @@ async function captureLoginPreview(page: Page): Promise<LoginPreview | null> {
   }
 }
 
+async function navigateToCreator(page: Page, creatorUrl: string) {
+  try {
+    await page.goto(creatorUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
+  } catch {
+    // The creator site can keep long-polling resources open. Keep the current page state
+    // so the caller can still return a login screenshot instead of timing out the API.
+  }
+}
+
 function buildAccountDetail(
   repo: DraftRepository,
   accountId: string,
@@ -148,7 +157,7 @@ export function createAccountLoginManager(repo: DraftRepository, config: AppConf
     const context = await launchPublisherContext(config, account.profileKey);
     const page = await context.newPage();
 
-    await page.goto(config.creatorUrl, { waitUntil: "domcontentloaded" });
+    await navigateToCreator(page, config.creatorUrl);
     const status = await detectLoginState(page);
     const loginPreview = status === "ok" ? null : await captureLoginPreview(page);
     const message = messageForAction(action, status);

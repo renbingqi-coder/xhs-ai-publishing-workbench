@@ -14,7 +14,7 @@ vi.mock("../../src/server/automation/publisher", () => ({
 }));
 
 describe("createAccountLoginManager", () => {
-  it("returns a login preview screenshot when the account needs login", async () => {
+  function makeManagerWithPage(page: unknown) {
     const db = new Database(":memory:");
     migrate(db);
     const repo = createDraftRepository(db);
@@ -27,15 +27,6 @@ describe("createAccountLoginManager", () => {
       notes: ""
     });
 
-    const page = {
-      goto: vi.fn(),
-      locator: vi.fn(() => ({
-        count: vi.fn(async () => 0)
-      })),
-      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
-      waitForTimeout: vi.fn(),
-      screenshot: vi.fn(async () => Buffer.from("login-preview"))
-    };
     vi.mocked(launchPublisherContext).mockResolvedValue({
       newPage: vi.fn(async () => page)
     } as never);
@@ -56,11 +47,52 @@ describe("createAccountLoginManager", () => {
       openaiModel: "deepseek-chat"
     } as AppConfig);
 
+    return { account, manager };
+  }
+
+  it("returns a login preview screenshot when the account needs login", async () => {
+    const page = {
+      goto: vi.fn(),
+      locator: vi.fn(() => ({
+        count: vi.fn(async () => 0)
+      })),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("login-preview"))
+    };
+    const { account, manager } = makeManagerWithPage(page);
+
     const result = await manager.openLogin(account.id);
 
     expect(result.latestCheck?.status).toBe("expired");
     expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
       `data:image/png;base64,${Buffer.from("login-preview").toString("base64")}`
+    );
+  });
+
+  it("falls back to login detection when the creator page navigation times out", async () => {
+    const page = {
+      goto: vi.fn(async () => {
+        throw new Error("Navigation timeout");
+      }),
+      locator: vi.fn(() => ({
+        count: vi.fn(async () => 0)
+      })),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("login-preview-after-timeout"))
+    };
+    const { account, manager } = makeManagerWithPage(page);
+
+    const result = await manager.openLogin(account.id);
+
+    expect(page.goto).toHaveBeenCalledWith("https://creator.xiaohongshu.com/publish/publish", {
+      waitUntil: "domcontentloaded",
+      timeout: 20_000
+    });
+    expect(result.latestCheck?.status).toBe("expired");
+    expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
+      `data:image/png;base64,${Buffer.from("login-preview-after-timeout").toString("base64")}`
     );
   });
 });
