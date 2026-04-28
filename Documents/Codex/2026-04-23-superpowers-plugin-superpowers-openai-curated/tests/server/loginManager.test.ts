@@ -65,6 +65,7 @@ describe("createAccountLoginManager", () => {
     const result = await manager.openLogin(account.id);
 
     expect(result.latestCheck?.status).toBe("expired");
+    expect(result.latestCheck?.message).toContain("云端浏览器");
     expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
       `data:image/png;base64,${Buffer.from("login-preview").toString("base64")}`
     );
@@ -91,6 +92,7 @@ describe("createAccountLoginManager", () => {
       timeout: 20_000
     });
     expect(result.latestCheck?.status).toBe("expired");
+    expect(result.latestCheck?.message).toContain("云端浏览器");
     expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
       `data:image/png;base64,${Buffer.from("login-preview-after-timeout").toString("base64")}`
     );

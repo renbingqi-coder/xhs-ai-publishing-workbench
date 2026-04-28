@@ -64,28 +64,28 @@ async function detectLoginState(page: Page) {
 
 function messageForAction(action: LoginAction, status: AccountProfileCheckStatus) {
   if (status === "ok") {
-    return action === "check" ? "已登录，可直接自动发布" : "已打开账号窗口，检测到已登录";
+    return action === "check" ? "已登录，可直接自动发布" : "云端浏览器已打开，检测到已登录";
   }
 
   if (status === "expired") {
     if (action === "rebind") {
-      return "已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号";
+      return "已重新打开云端浏览器，请退出旧账号并扫码登录目标账号";
     }
     if (action === "check") {
-      return "登录已过期，请在浏览器窗口完成登录";
+      return "登录已过期，请在云端授权窗口完成登录";
     }
-    return "已打开登录窗口，请在浏览器中确认或完成登录";
+    return "云端浏览器已打开，请在授权预览里扫码或确认登录";
   }
 
   if (action === "rebind") {
-    return "已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号";
+    return "已重新打开云端浏览器，请退出旧账号并扫码登录目标账号";
   }
 
   if (action === "check") {
-    return "待确认，请检查浏览器窗口里的登录状态";
+    return "待确认，请检查云端授权窗口里的登录状态";
   }
 
-  return "已打开登录窗口，请在浏览器中确认或完成登录";
+  return "云端浏览器已打开，请在授权预览里扫码或确认登录";
 }
 
 async function captureLoginPreview(page: Page): Promise<LoginPreview | null> {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "../../src/client/App";
 
 type Deferred<T> = {
@@ -91,6 +91,7 @@ describe("App", () => {
   }
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -973,7 +974,7 @@ describe("App", () => {
     expect(await screen.findByText("五一上海两日游")).toBeInTheDocument();
   });
 
-  it("manages account login actions from the account pool", async () => {
+  it("opens a cloud auth dialog and auto-checks login status from the account pool", async () => {
     const baseAccount = {
       id: "acc_1",
       name: "探店号 A",
@@ -999,6 +1000,7 @@ describe("App", () => {
       },
       latestCheck: null
     };
+    let checkLoginCalls = 0;
 
     vi.stubGlobal(
       "fetch",
@@ -1015,7 +1017,7 @@ describe("App", () => {
                 accountId: "acc_1",
                 checkedAt: new Date().toISOString(),
                 status: "unknown",
-                message: "已打开登录窗口，请在浏览器中确认或完成登录"
+                message: "云端浏览器已打开，请在预览里扫码登录"
               },
               loginPreview: {
                 imageDataUrl: "data:image/png;base64,bG9naW4=",
@@ -1027,6 +1029,7 @@ describe("App", () => {
           );
         }
         if (url === apiUrl("/api/accounts/acc_1/check-login") && init?.method === "POST") {
+          checkLoginCalls += 1;
           return createJsonResponse(
             {
               ...baseAccount,
@@ -1074,17 +1077,120 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("tab", { name: "账号池" }));
     expect(await screen.findByText("探店号 A")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "打开登录窗口" }));
-    expect((await screen.findAllByText("已打开登录窗口，请在浏览器中确认或完成登录")).length).toBeGreaterThan(0);
-    expect(await screen.findByRole("img", { name: "探店号 A 登录预览" })).toHaveAttribute(
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "云端扫码授权" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "探店号 A 云端授权" });
+    expect(within(dialog).getByText("云端浏览器已打开，请在预览里扫码登录")).toBeInTheDocument();
+    expect(within(dialog).getByRole("img", { name: "探店号 A 云端登录预览" })).toHaveAttribute(
       "src",
       "data:image/png;base64,bG9naW4="
     );
+    expect(within(dialog).getByText(/服务端独立浏览器 Profile/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "检查登录状态" }));
-    expect((await screen.findAllByText("已登录，可直接自动发布")).length).toBeGreaterThan(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
 
-    fireEvent.click(screen.getByRole("button", { name: "重新绑定登录态" }));
-    expect((await screen.findAllByText("已重新打开登录窗口，请在该窗口退出旧账号并登录目标账号")).length).toBeGreaterThan(0);
+    expect(checkLoginCalls).toBe(1);
+    expect(within(dialog).getByText("已登录，可直接自动发布")).toBeInTheDocument();
+  });
+
+  it("can reopen cloud auth for rebinding an account", async () => {
+    const baseAccount = {
+      id: "acc_1",
+      name: "探店号 A",
+      profileKey: "shop-a",
+      publishMode: "review",
+      status: "active",
+      defaultWindowStart: "18:00",
+      defaultWindowEnd: "22:00",
+      notes: "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      persona: {
+        id: "persona_1",
+        accountId: "acc_1",
+        tone: "像本地闺蜜分享",
+        audience: "上海周末出门人群",
+        styleRules: ["先给结论"],
+        bannedPhrases: ["全网最低价"],
+        tagPreferences: ["上海探店"],
+        promptTemplate: "先写体验，再写建议",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      latestCheck: null
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === apiUrl("/api/accounts") && !init) {
+          return createJsonResponse([baseAccount], 200);
+        }
+        if (url === apiUrl("/api/accounts/acc_1/rebind-login") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              ...baseAccount,
+              latestCheck: {
+                id: "check_rebind",
+                accountId: "acc_1",
+                checkedAt: new Date().toISOString(),
+                status: "unknown",
+                message: "已重新打开云端浏览器，请退出旧账号并扫码登录目标账号"
+              },
+              loginPreview: {
+                imageDataUrl: "data:image/png;base64,cmViaW5k",
+                capturedAt: new Date().toISOString(),
+                pageUrl: "https://creator.xiaohongshu.com/login"
+              }
+            },
+            200
+          );
+        }
+        if (url === apiUrl("/api/accounts/acc_1/check-login") && init?.method === "POST") {
+          return createJsonResponse(
+            {
+              ...baseAccount,
+              latestCheck: {
+                id: "check_unknown",
+                accountId: "acc_1",
+                checkedAt: new Date().toISOString(),
+                status: "unknown",
+                message: "还没有检测到登录成功"
+              }
+            },
+            200
+          );
+        }
+        if (url === apiUrl("/api/matrix-jobs")) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/matrix-review-queue")) {
+          return createJsonResponse([], 200);
+        }
+        if (url === apiUrl("/api/matrix-runs")) {
+          return createJsonResponse([], 200);
+        }
+        return throwForUnexpectedRequest(url, init);
+      })
+    );
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "账号池" }));
+    expect(await screen.findByText("探店号 A")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新绑定云端授权" }));
+    const dialog = await screen.findByRole("dialog", { name: "探店号 A 云端授权" });
+    expect(within(dialog).getByText("已重新打开云端浏览器，请退出旧账号并扫码登录目标账号")).toBeInTheDocument();
+    expect(within(dialog).getByRole("img", { name: "探店号 A 云端登录预览" })).toHaveAttribute(
+      "src",
+      "data:image/png;base64,cmViaW5k"
+    );
   });
 });

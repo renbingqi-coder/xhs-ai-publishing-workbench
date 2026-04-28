@@ -61,7 +61,7 @@ function makeApp(options?: { frontendDistDir?: string }) {
     listMatrixJobItems: (matrixJobId) => matrixService.listJobItems(matrixJobId),
     listMatrixReviewQueue: () => matrixService.listDashboard().reviewQueue,
     openAccountLogin: async (accountId) => {
-      repo.recordAccountProfileCheck(accountId, "unknown", "已打开登录窗口，请在浏览器中确认或完成登录");
+      repo.recordAccountProfileCheck(accountId, "unknown", "云端浏览器已打开，请在授权预览里扫码或确认登录");
       return buildAccountDetail(accountId);
     },
     approveMatrixItem: (itemId) => matrixService.approveItem(itemId),
@@ -69,11 +69,11 @@ function makeApp(options?: { frontendDistDir?: string }) {
     retryMatrixItem: (itemId) => matrixService.retryItem(itemId),
     listMatrixRuns: () => matrixService.listDashboard().runs,
     checkAccountLogin: async (accountId) => {
-      repo.recordAccountProfileCheck(accountId, "unknown", "待确认");
+      repo.recordAccountProfileCheck(accountId, "unknown", "待确认，请检查云端授权窗口里的登录状态");
       return buildAccountDetail(accountId);
     },
     rebindAccountLogin: async (accountId) => {
-      repo.recordAccountProfileCheck(accountId, "unknown", "已重新绑定登录态，请在浏览器中切换账号");
+      repo.recordAccountProfileCheck(accountId, "unknown", "已重新打开云端浏览器，请退出旧账号并扫码登录目标账号");
       return buildAccountDetail(accountId);
     },
     uploadImages: async (files) => files.map((file) => `/tmp/uploads/${file.originalname}`)
@@ -362,21 +362,21 @@ describe("API", () => {
       .expect(200);
 
     expect(opened.body.latestCheck.status).toBe("unknown");
-    expect(opened.body.latestCheck.message).toContain("登录窗口");
+    expect(opened.body.latestCheck.message).toContain("云端浏览器");
 
     const checked = await request(app)
       .post(`/api/accounts/${created.body.id}/check-login`)
       .expect(200);
 
     expect(checked.body.latestCheck.status).toBe("unknown");
-    expect(checked.body.latestCheck.message).toBe("待确认");
+    expect(checked.body.latestCheck.message).toContain("云端授权窗口");
 
     const rebound = await request(app)
       .post(`/api/accounts/${created.body.id}/rebind-login`)
       .expect(200);
 
     expect(rebound.body.latestCheck.status).toBe("unknown");
-    expect(rebound.body.latestCheck.message).toContain("重新绑定");
+    expect(rebound.body.latestCheck.message).toContain("重新打开云端浏览器");
   });
 
   it("creates matrix jobs and returns per-account items", async () => {

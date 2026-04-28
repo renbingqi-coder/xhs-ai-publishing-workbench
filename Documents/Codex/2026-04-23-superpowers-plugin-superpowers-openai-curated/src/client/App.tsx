@@ -43,6 +43,8 @@ const views = [
   { id: "runs", label: "运行记录" }
 ] as const;
 
+const AUTH_STATUS_POLL_INTERVAL_MS = 5000;
+
 type WorkspaceView = (typeof views)[number]["id"];
 
 function parseImagePathLines(value: string) {
@@ -156,6 +158,11 @@ export default function App() {
   const [creatingMatrixJob, setCreatingMatrixJob] = useState(false);
   const [reviewActionId, setReviewActionId] = useState<string | null>(null);
   const [accountActionKey, setAccountActionKey] = useState<string | null>(null);
+  const [authDialogAccountId, setAuthDialogAccountId] = useState<string | null>(null);
+  const [authDialogMessage, setAuthDialogMessage] = useState("");
+  const [authPolling, setAuthPolling] = useState(false);
+  const authPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const authPollRunIdRef = useRef(0);
 
   const [accountName, setAccountName] = useState("");
   const [profileKey, setProfileKey] = useState("");
@@ -176,6 +183,7 @@ export default function App() {
   const [windowStart, setWindowStart] = useState(toDateTimeLocalValue(new Date()));
   const [windowEnd, setWindowEnd] = useState(toDateTimeLocalValue(new Date(Date.now() + 3 * 60 * 60 * 1000)));
   const selectedSingleAccount = accounts.find((account) => account.id === selectedSingleAccountId) ?? null;
+  const authDialogAccount = accounts.find((account) => account.id === authDialogAccountId) ?? null;
   const singlePublishReady = selectedSingleAccount?.status === "active";
   const singlePublishAccountHelper = describeSinglePublishAccount(
     selectedSingleAccount,
@@ -229,6 +237,15 @@ export default function App() {
 
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (authPollTimeoutRef.current) {
+        clearTimeout(authPollTimeoutRef.current);
+      }
+      authPollRunIdRef.current += 1;
     };
   }, []);
 
@@ -516,6 +533,107 @@ export default function App() {
       return [nextAccount, ...remaining];
     });
     setAccountsLoaded(true);
+  }
+
+  function clearAuthPollTimeout() {
+    if (authPollTimeoutRef.current) {
+      clearTimeout(authPollTimeoutRef.current);
+      authPollTimeoutRef.current = null;
+    }
+  }
+
+  function stopAuthPolling() {
+    authPollRunIdRef.current += 1;
+    clearAuthPollTimeout();
+    setAuthPolling(false);
+  }
+
+  function scheduleAuthStatusPoll(accountId: string, runId: number) {
+    clearAuthPollTimeout();
+    authPollTimeoutRef.current = setTimeout(() => {
+      void runAuthStatusCheck(accountId, runId, { reschedule: true });
+    }, AUTH_STATUS_POLL_INTERVAL_MS);
+  }
+
+  function updateAuthMessages(nextAccount: AccountDetail, fallback: string) {
+    const nextMessage = nextAccount.latestCheck?.message ?? fallback;
+    setAuthDialogMessage(nextMessage);
+    setAccountMessage(nextMessage);
+  }
+
+  async function runAuthStatusCheck(
+    accountId: string,
+    runId: number,
+    options: { reschedule: boolean }
+  ) {
+    if (authPollRunIdRef.current !== runId) {
+      return;
+    }
+
+    clearAuthPollTimeout();
+    setAuthPolling(true);
+    try {
+      const updated = await checkAccountLogin(accountId);
+      if (authPollRunIdRef.current !== runId) {
+        return;
+      }
+      upsertAccountDetail(updated);
+      updateAuthMessages(updated, "账号状态已更新");
+      if (updated.latestCheck?.status !== "ok" && options.reschedule) {
+        scheduleAuthStatusPoll(accountId, runId);
+      }
+    } catch (error) {
+      if (authPollRunIdRef.current === runId) {
+        const text = error instanceof Error ? error.message : "账号登录检查失败";
+        setAuthDialogMessage(text);
+        setAccountMessage(text);
+      }
+    } finally {
+      if (authPollRunIdRef.current === runId) {
+        setAuthPolling(false);
+      }
+    }
+  }
+
+  function beginAuthPolling(accountId: string) {
+    authPollRunIdRef.current += 1;
+    const runId = authPollRunIdRef.current;
+    scheduleAuthStatusPoll(accountId, runId);
+  }
+
+  async function handleCloudAuthAction(accountId: string, action: "open" | "rebind") {
+    const actionKey = `${accountId}:${action}`;
+    stopAuthPolling();
+    setAuthDialogAccountId(accountId);
+    setAuthDialogMessage(action === "rebind" ? "正在重新打开云端浏览器" : "正在启动云端浏览器");
+    setAccountActionKey(actionKey);
+    setAccountMessage("");
+    try {
+      const updated = action === "open" ? await openAccountLogin(accountId) : await rebindAccountLogin(accountId);
+      upsertAccountDetail(updated);
+      updateAuthMessages(updated, action === "open" ? "云端授权窗口已打开" : "云端授权窗口已重新打开");
+      if (updated.latestCheck?.status !== "ok") {
+        beginAuthPolling(accountId);
+      }
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "账号云端授权失败";
+      setAuthDialogMessage(text);
+      setAccountMessage(text);
+    } finally {
+      setAccountActionKey(null);
+    }
+  }
+
+  function handleManualAuthCheck(accountId: string) {
+    stopAuthPolling();
+    const runId = authPollRunIdRef.current;
+    void runAuthStatusCheck(accountId, runId, { reschedule: true });
+  }
+
+  function closeAuthDialog() {
+    stopAuthPolling();
+    setAuthDialogAccountId(null);
+    setAuthDialogMessage("");
   }
 
   async function handleAccountLoginAction(
@@ -857,20 +975,15 @@ export default function App() {
                 <p>{account.persona?.tone ?? "未配置人设"}</p>
                 <p className="helper-text">Profile: {account.profileKey}</p>
                 <p className="helper-text">登录状态: {describeLatestCheck(account.latestCheck)}</p>
-                <p className="helper-text">{account.latestCheck?.message ?? "先打开登录窗口，完成这个账号的小红书登录。"}</p>
-                {account.loginPreview && (
-                  <div className="login-preview">
-                    <img src={account.loginPreview.imageDataUrl} alt={`${account.name} 登录预览`} />
-                  </div>
-                )}
+                <p className="helper-text">{account.latestCheck?.message ?? "用云端扫码授权完成这个账号的小红书登录。"}</p>
                 <div className="inline-actions">
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => handleAccountLoginAction(account.id, "open")}
+                    onClick={() => void handleCloudAuthAction(account.id, "open")}
                     disabled={accountActionKey !== null}
                   >
-                    {accountActionKey === `${account.id}:open` ? "打开中" : "打开登录窗口"}
+                    {accountActionKey === `${account.id}:open` ? "打开中" : "云端扫码授权"}
                   </button>
                   <button
                     type="button"
@@ -883,10 +996,10 @@ export default function App() {
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => handleAccountLoginAction(account.id, "rebind")}
+                    onClick={() => void handleCloudAuthAction(account.id, "rebind")}
                     disabled={accountActionKey !== null}
                   >
-                    {accountActionKey === `${account.id}:rebind` ? "处理中" : "重新绑定登录态"}
+                    {accountActionKey === `${account.id}:rebind` ? "处理中" : "重新绑定云端授权"}
                   </button>
                 </div>
               </article>
@@ -1019,6 +1132,66 @@ export default function App() {
     </section>
   );
 
+  const renderAuthDialog = () => {
+    if (!authDialogAccount) {
+      return null;
+    }
+
+    return (
+      <div className="modal-backdrop">
+        <section
+          className="auth-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${authDialogAccount.name} 云端授权`}
+        >
+          <div className="dialog-header">
+            <div>
+              <h2>云端扫码授权</h2>
+              <p className="helper-text">
+                每个账号会使用服务端独立浏览器 Profile。打开后在这里扫码登录，登录态会保存在服务器上用于后续自动发布。
+              </p>
+            </div>
+            <button type="button" className="secondary-button" onClick={closeAuthDialog}>
+              关闭
+            </button>
+          </div>
+
+          <div className="auth-preview">
+            {authDialogAccount.loginPreview ? (
+              <img
+                src={authDialogAccount.loginPreview.imageDataUrl}
+                alt={`${authDialogAccount.name} 云端登录预览`}
+              />
+            ) : (
+              <p className="empty">正在获取云端登录页预览。</p>
+            )}
+          </div>
+
+          {authDialogMessage && <p className="message">{authDialogMessage}</p>}
+          <div className="inline-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => handleManualAuthCheck(authDialogAccount.id)}
+              disabled={authPolling || accountActionKey !== null}
+            >
+              {authPolling ? "检查中" : "检查登录状态"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void handleCloudAuthAction(authDialogAccount.id, "rebind")}
+              disabled={accountActionKey !== null}
+            >
+              {accountActionKey === `${authDialogAccount.id}:rebind` ? "处理中" : "重新打开云端浏览器"}
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  };
+
   return (
     <main className="app-shell">
       <section className="workspace">
@@ -1052,6 +1225,7 @@ export default function App() {
         {activeView === "review" && renderReviewView()}
         {activeView === "runs" && renderRunsView()}
       </section>
+      {renderAuthDialog()}
     </main>
   );
 }
