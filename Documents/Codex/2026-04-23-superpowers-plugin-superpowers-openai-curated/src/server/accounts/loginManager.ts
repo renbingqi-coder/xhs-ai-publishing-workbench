@@ -103,7 +103,7 @@ async function clickLoginCardQrCorner(page: Page) {
         continue;
       }
 
-      const x = Math.min(box.x + box.width + 48, (viewport?.width ?? box.x + box.width + 48) - 20);
+      const x = Math.min(box.x + box.width - 8, (viewport?.width ?? box.x + box.width - 8) - 20);
       const y = Math.max(box.y - 60, 20);
       await page.mouse.click(x, y);
       return true;
@@ -122,9 +122,15 @@ async function preferQrLoginMode(page: Page) {
     return;
   }
 
-  const switched =
-    await clickFirstVisible(page, qrLoginSwitchSelectors) ||
-    await clickLoginCardQrCorner(page);
+  let switched = await clickFirstVisible(page, qrLoginSwitchSelectors);
+  if (switched) {
+    await page.waitForTimeout(500);
+  }
+
+  if (!(await hasVisible(page, qrLoginReadySelectors))) {
+    switched = await clickLoginCardQrCorner(page) || switched;
+  }
+
   if (switched) {
     await page.waitForTimeout(800);
   }

@@ -175,7 +175,7 @@ describe("createAccountLoginManager", () => {
     await manager.openLogin(account.id);
 
     expect(page.mouse.click).toHaveBeenCalledTimes(1);
-    expect(clicks[0]).toEqual({ x: 1420, y: 496 });
+    expect(clicks[0]).toEqual({ x: 1392, y: 496 });
   });
 
   it("reuses the same cloud login page while polling the same account", async () => {
