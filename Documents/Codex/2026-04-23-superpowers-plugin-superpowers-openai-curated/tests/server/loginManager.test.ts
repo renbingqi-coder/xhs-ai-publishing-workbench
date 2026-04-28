@@ -139,6 +139,41 @@ describe("createAccountLoginManager", () => {
     );
   });
 
+  it("captures the QR element instead of the full login page when QR is visible", async () => {
+    const qrElement = {
+      isVisible: vi.fn(async () => true),
+      screenshot: vi.fn(async () => Buffer.from("qr-only-preview"))
+    };
+    const emptyLocator = {
+      count: vi.fn(async () => 0)
+    };
+    const qrLocator = {
+      count: vi.fn(async () => 1),
+      nth: vi.fn(() => qrElement)
+    };
+    const page = {
+      goto: vi.fn(),
+      locator: vi.fn((selector: string) => {
+        if (selector === "[class*='qrcode'] canvas") {
+          return qrLocator;
+        }
+        return emptyLocator;
+      }),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("full-login-page"))
+    };
+    const { account, manager } = makeManagerWithPage(page);
+
+    const result = await manager.openLogin(account.id);
+
+    expect(qrElement.screenshot).toHaveBeenCalledWith({ type: "png" });
+    expect(page.screenshot).not.toHaveBeenCalled();
+    expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
+      `data:image/png;base64,${Buffer.from("qr-only-preview").toString("base64")}`
+    );
+  });
+
   it("falls back to clicking the login card QR corner when no switch selector matches", async () => {
     const clicks: Array<{ x: number; y: number }> = [];
     const phoneInput = {

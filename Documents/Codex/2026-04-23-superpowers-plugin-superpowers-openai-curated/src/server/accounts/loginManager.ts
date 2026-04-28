@@ -187,7 +187,29 @@ function messageForAction(action: LoginAction, status: AccountProfileCheckStatus
 
 async function captureLoginPreview(page: Page): Promise<LoginPreview | null> {
   try {
-    const screenshot = await page.screenshot({ type: "png", fullPage: false });
+    let screenshot: Buffer | null = null;
+
+    for (const selector of qrLoginReadySelectors) {
+      const locator = page.locator(selector);
+      const count = await locator.count();
+      for (let index = 0; index < count; index += 1) {
+        const candidate = locator.nth(index);
+        if (!(await candidate.isVisible().catch(() => false))) {
+          continue;
+        }
+
+        screenshot = await candidate.screenshot({ type: "png" }).catch(() => null);
+        if (screenshot) {
+          break;
+        }
+      }
+
+      if (screenshot) {
+        break;
+      }
+    }
+
+    screenshot ??= await page.screenshot({ type: "png", fullPage: false });
     return {
       imageDataUrl: `data:image/png;base64,${screenshot.toString("base64")}`,
       capturedAt: new Date().toISOString(),
