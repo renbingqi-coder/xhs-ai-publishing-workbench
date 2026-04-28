@@ -98,6 +98,86 @@ describe("createAccountLoginManager", () => {
     );
   });
 
+  it("switches the login page to QR mode before capturing the preview", async () => {
+    const events: string[] = [];
+    const qrSwitch = {
+      isVisible: vi.fn(async () => true),
+      click: vi.fn(async () => {
+        events.push("click-qr-switch");
+      })
+    };
+    const emptyLocator = {
+      count: vi.fn(async () => 0)
+    };
+    const qrSwitchLocator = {
+      count: vi.fn(async () => 1),
+      nth: vi.fn(() => qrSwitch)
+    };
+    const page = {
+      goto: vi.fn(),
+      locator: vi.fn((selector: string) => {
+        if (selector === "[class*='qrcode']") {
+          return qrSwitchLocator;
+        }
+        return emptyLocator;
+      }),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => {
+        events.push("screenshot");
+        return Buffer.from("qr-login-preview");
+      })
+    };
+    const { account, manager } = makeManagerWithPage(page);
+
+    const result = await manager.openLogin(account.id);
+
+    expect(qrSwitch.click).toHaveBeenCalledWith({ force: true });
+    expect(events).toEqual(["click-qr-switch", "screenshot"]);
+    expect((result as { loginPreview?: { imageDataUrl: string } }).loginPreview?.imageDataUrl).toBe(
+      `data:image/png;base64,${Buffer.from("qr-login-preview").toString("base64")}`
+    );
+  });
+
+  it("falls back to clicking the login card QR corner when no switch selector matches", async () => {
+    const clicks: Array<{ x: number; y: number }> = [];
+    const phoneInput = {
+      isVisible: vi.fn(async () => true),
+      boundingBox: vi.fn(async () => ({ x: 1140, y: 556, width: 260, height: 50 }))
+    };
+    const emptyLocator = {
+      count: vi.fn(async () => 0)
+    };
+    const phoneInputLocator = {
+      count: vi.fn(async () => 1),
+      nth: vi.fn(() => phoneInput)
+    };
+    const page = {
+      goto: vi.fn(),
+      locator: vi.fn((selector: string) => {
+        if (selector === "input[type='tel']") {
+          return phoneInputLocator;
+        }
+        return emptyLocator;
+      }),
+      url: vi.fn(() => "https://creator.xiaohongshu.com/login"),
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("qr-corner-preview")),
+      viewportSize: vi.fn(() => ({ width: 1440, height: 960 })),
+      mouse: {
+        click: vi.fn(async (x: number, y: number) => {
+          clicks.push({ x, y });
+        })
+      }
+    };
+    const { account, manager } = makeManagerWithPage(page);
+
+    await manager.openLogin(account.id);
+
+    expect(page.mouse.click).toHaveBeenCalledTimes(1);
+    expect(clicks[0]).toEqual({ x: 1420, y: 496 });
+  });
+
   it("reuses the same cloud login page while polling the same account", async () => {
     const page = {
       goto: vi.fn(),

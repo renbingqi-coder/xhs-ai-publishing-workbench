@@ -27,6 +27,33 @@ const creatorLoginSelectors = [
   "text=请登录"
 ];
 
+const qrLoginReadySelectors = [
+  "[class*='qrcode'] canvas",
+  "[class*='qrcode'] img",
+  "[class*='qr-code'] canvas",
+  "[class*='qr-code'] img",
+  "canvas"
+];
+
+const qrLoginSwitchSelectors = [
+  "text=扫码登录",
+  "button:has-text('扫码')",
+  "[aria-label*='扫码']",
+  "[title*='扫码']",
+  "[class*='qrcode']",
+  "[class*='qr-code']",
+  "[class*='qrCode']",
+  "[class*='qr-login']",
+  "[class*='login-qr']"
+];
+
+const phoneLoginInputSelectors = [
+  "input[type='tel']",
+  "input[placeholder*='手机号']",
+  "input[placeholder*='手机']",
+  "input[placeholder*='验证码']"
+];
+
 type LoginAction = "open" | "check" | "rebind";
 
 async function hasVisible(page: Page, selectors: string[]) {
@@ -41,6 +68,66 @@ async function hasVisible(page: Page, selectors: string[]) {
   }
 
   return false;
+}
+
+async function clickFirstVisible(page: Page, selectors: string[]) {
+  for (const selector of selectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let index = 0; index < count; index += 1) {
+      const candidate = locator.nth(index);
+      if (await candidate.isVisible().catch(() => false)) {
+        await candidate.click({ force: true });
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+async function clickLoginCardQrCorner(page: Page) {
+  const viewport = (page as Page & { viewportSize?: Page["viewportSize"] }).viewportSize?.() ?? null;
+
+  for (const selector of phoneLoginInputSelectors) {
+    const locator = page.locator(selector);
+    const count = await locator.count();
+    for (let index = 0; index < count; index += 1) {
+      const candidate = locator.nth(index);
+      if (!(await candidate.isVisible().catch(() => false))) {
+        continue;
+      }
+
+      const box = await candidate.boundingBox().catch(() => null);
+      if (!box) {
+        continue;
+      }
+
+      const x = Math.min(box.x + box.width + 48, (viewport?.width ?? box.x + box.width + 48) - 20);
+      const y = Math.max(box.y - 60, 20);
+      await page.mouse.click(x, y);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function preferQrLoginMode(page: Page) {
+  if (await hasVisible(page, qrLoginReadySelectors)) {
+    return;
+  }
+
+  if (!page.url().includes("login") && !(await hasVisible(page, creatorLoginSelectors))) {
+    return;
+  }
+
+  const switched =
+    await clickFirstVisible(page, qrLoginSwitchSelectors) ||
+    await clickLoginCardQrCorner(page);
+  if (switched) {
+    await page.waitForTimeout(800);
+  }
 }
 
 async function detectLoginState(page: Page) {
@@ -181,6 +268,7 @@ export function createAccountLoginManager(repo: DraftRepository, config: AppConf
       await navigateToCreator(page, config.creatorUrl);
       session.navigated = true;
     }
+    await preferQrLoginMode(page);
     const status = await detectLoginState(page);
     const loginPreview = status === "ok" ? null : await captureLoginPreview(page);
     const message = messageForAction(action, status);
